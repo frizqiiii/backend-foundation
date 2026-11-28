@@ -70,6 +70,31 @@ if ! command -v psql &> /dev/null; then
   exit 1
 fi
 
+# Versi mayor klien `pg_dump` TIDAK boleh lebih baru dari server. Dump dari klien yang lebih baru memuat
+# perintah SET yang tidak dikenal server lama (klien 18 -> `SET transaction_timeout`, ditolak server 16), sehingga
+# `pg_restore` ke server itu selalu berakhir dengan error walau datanya utuh. Pakai klien yang mayornya SAMA dengan
+# server (mis. `postgresql-client-16`, atau `docker run --rm postgres:16 ...`). Darurat: PG_ALLOW_NEWER_CLIENT=1.
+check_client_version() {
+  local server_num server_major client_major
+  command -v psql &> /dev/null || return 0
+  server_num=$(psql --dbname="$BACKUP_DATABASE_URL" -tAc "SHOW server_version_num;" 2>/dev/null || echo "")
+  case "$server_num" in ''|*[!0-9]*) return 0 ;; esac # tidak terhubung: ditangani pemeriksaan lain
+  server_major=$((server_num / 10000))
+  client_major=$(pg_dump --version | sed -E 's/[^0-9]*([0-9]+).*/\1/')
+  case "$client_major" in ''|*[!0-9]*) return 0 ;; esac
+  if [ "$client_major" -gt "$server_major" ]; then
+    if [ "${PG_ALLOW_NEWER_CLIENT:-}" = "1" ]; then
+      echo "PERINGATAN: pg_dump versi $client_major lebih baru dari server ($server_major); dilanjutkan karena PG_ALLOW_NEWER_CLIENT=1." >&2
+      return 0
+    fi
+    echo "FATAL: pg_dump versi $client_major lebih baru dari server PostgreSQL versi $server_major." >&2
+    echo "Dump dari klien yang lebih baru tidak bisa di-restore bersih ke server lama. Pakai klien versi $server_major" >&2
+    echo "(mis. postgresql-client-$server_major atau docker run --rm postgres:$server_major). Lihat docs/backup-restore-guide.md." >&2
+    exit 1
+  fi
+}
+check_client_version
+
 CAN_BYPASS_RLS=$(psql --dbname="$BACKUP_DATABASE_URL" -tAc "SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = current_user;" 2>/dev/null || echo "")
 if [ "$CAN_BYPASS_RLS" != "t" ]; then
   if [ -z "$CAN_BYPASS_RLS" ]; then
