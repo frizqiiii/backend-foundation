@@ -37,6 +37,9 @@ if [ ! -f "$ENV_FILE" ]; then
 fi
 
 DATABASE_URL=$(grep -E '^DATABASE_URL=' "$ENV_FILE" | head -n1 | cut -d '=' -f2- | tr -d '"'"'"'')
+# `schema=` hanya dikenal Prisma; libpq (pg_dump/psql/pg_restore) menolaknya ("invalid URI query
+# parameter"). Dibuang di sini; parameter lain (mis. sslmode) tetap dipertahankan.
+DATABASE_URL=$(printf '%s' "$DATABASE_URL" | sed -E 's/([?&])schema=[^&]*&/\1/; s/[?&]schema=[^&]*$//')
 
 if [ -z "$DATABASE_URL" ]; then
   echo "FATAL: DATABASE_URL tidak ditemukan/kosong di $ENV_FILE" >&2

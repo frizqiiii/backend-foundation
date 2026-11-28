@@ -51,6 +51,9 @@ fi
 # lucuti tanda kutip — .env memakai format `KEY="value"` (lihat
 # .env.example), pg_dump butuh URL polos tanpa kutip.
 DATABASE_URL=$(grep -E '^DATABASE_URL=' "$ENV_FILE" | head -n1 | cut -d '=' -f2- | tr -d '"'"'"'')
+# `schema=` hanya dikenal Prisma; libpq (pg_dump/psql/pg_restore) menolaknya ("invalid URI query
+# parameter"). Dibuang di sini; parameter lain (mis. sslmode) tetap dipertahankan.
+DATABASE_URL=$(printf '%s' "$DATABASE_URL" | sed -E 's/([?&])schema=[^&]*&/\1/; s/[?&]schema=[^&]*$//')
 
 if [ -z "$DATABASE_URL" ]; then
   echo "FATAL: DATABASE_URL tidak ditemukan/kosong di $ENV_FILE" >&2
@@ -64,6 +67,7 @@ fi
 # Karena itu backup harus memakai role yang mem-bypass RLS (superuser atau `BYPASSRLS`), lewat
 # `BACKUP_DATABASE_URL`; kalau tidak diisi, dipakai `DATABASE_URL` dan dicek di bawah.
 BACKUP_DATABASE_URL="${BACKUP_DATABASE_URL:-$DATABASE_URL}"
+BACKUP_DATABASE_URL=$(printf '%s' "$BACKUP_DATABASE_URL" | sed -E 's/([?&])schema=[^&]*&/\1/; s/[?&]schema=[^&]*$//')
 
 if ! command -v psql &> /dev/null; then
   echo "FATAL: psql tidak ditemukan (dibutuhkan untuk memeriksa hak role backup dan menulis metadata)." >&2
