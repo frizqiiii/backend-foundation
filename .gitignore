@@ -34,8 +34,8 @@ npm-debug.log*
 logs/
 
 # Database backup (bisa berisi data production — lihat docs/backup-restore-guide.md)
-backups/*.dump
-backups/*.dump.meta
+# Seluruh folder: mencakup *.dump, *.dump.meta, dan *.sql.gz (deploy/scripts/backup-db.sh)
+/backups/
 
 # Local object storage (OBJECT_STORAGE_PROVIDER=local)
 local-uploads/
