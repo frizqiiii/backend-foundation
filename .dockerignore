@@ -14,3 +14,6 @@ docker-compose.prod.yml
 
 # Local object storage (OBJECT_STORAGE_PROVIDER=local)
 uploads-local/
+
+# Database backup (bisa berisi data production): jangan masuk build context
+backups
