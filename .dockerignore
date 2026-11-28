@@ -5,6 +5,7 @@ coverage
 .github
 .husky
 .env
+.env.*
 *.log
 npm-debug.log*
 Dockerfile
@@ -14,6 +15,7 @@ docker-compose.prod.yml
 
 # Local object storage (OBJECT_STORAGE_PROVIDER=local)
 uploads-local/
+local-uploads/
 
 # Database backup (bisa berisi data production): jangan masuk build context
 backups
