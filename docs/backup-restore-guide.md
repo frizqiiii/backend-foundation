@@ -158,3 +158,16 @@ dengan catatan "dua skrip backup tidak kompatibel" di atas. Backup
 lama yang dibuat SEBELUM kapabilitas ini ditambahkan tidak punya
 sidecar `.meta` dan tidak bisa diverifikasi otomatis (skrip akan
 menolak dengan pesan jelas, bukan diam-diam melewatkan).
+
+## Versi klien PostgreSQL dan role untuk restore
+
+- **Versi klien harus SAMA dengan versi mayor server** (`pg_dump`, `pg_restore`, `psql`). Klien yang lebih baru
+  menghasilkan dump berisi perintah `SET` yang tidak dikenal server lama (latihan DR: klien 18 melawan server 16 menolak
+  `SET transaction_timeout`, `pg_restore` melapor "errors ignored: 1", `restore-db.sh` exit 1 walau datanya utuh).
+  `backup-db.sh` dan `restore-db.sh` menolak berjalan dalam kondisi itu; `PG_ALLOW_NEWER_CLIENT=1` hanya untuk darurat.
+  Cek: `pg_restore --version` dan `psql -tAc "SHOW server_version;"` di mesin tempat skrip dijalankan.
+- **Restore sebagai pemilik database (`app_user`)**, bukan superuser dengan `--no-owner`: dengan `--no-owner` objek
+  menjadi milik superuser dan `app_user` (tunduk FORCE RLS) kehilangan akses. Kalau harus memakai superuser, jalankan
+  `pg_restore` TANPA `--no-owner`.
+- `pg_restore` exit non-zero untuk error APA PUN. Cari baris `pg_restore: error:` di keluarannya; satu error yang
+  tidak bisa dijelaskan = restore belum boleh dianggap berhasil.
