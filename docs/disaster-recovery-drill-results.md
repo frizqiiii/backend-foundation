@@ -123,3 +123,34 @@ transaksi baru sejak backup terakhir". Bagian yang masih perlu
 ditutup di environment sungguhan (bukan sandbox): replay migration +
 app boot + `GET /ready` timing, untuk memvalidasi angka RTO ~2 jam
 secara utuh di skala production.
+
+## Drill ulang di laptop development (28 November 2026)
+
+Dijalankan di laptop development (bukan sandbox, bukan production) pada `main` `a4c13ab`, terhadap `app_db` milik stack
+Compose dev (`postgres:16-alpine`). Memakai `scripts/backup-db.sh` dan `scripts/restore-db.sh` tanpa modifikasi.
+Hasil restore masuk ke database sementara `drill_db`; database sumber hanya dibaca.
+
+**Percobaan sebelumnya di hari yang sama** memakai klien host 18.6 terhadap server 16.15: `pg_restore` gagal pada satu
+error (`unrecognized configuration parameter "transaction_timeout"`) sehingga `restore-db.sh` exit 1, walau pemeriksaan
+data lolos. Sesudahnya `backup-db.sh` dan `restore-db.sh` diberi pemeriksaan versi klien.
+
+**Drill ulang** memakai `psql`, `pg_dump`, dan `pg_restore` **16.15** dari container `postgres:16-alpine`, tanpa
+`PG_ALLOW_NEWER_CLIENT`. Hasil: **semua pemeriksaan lolos, exit 0**.
+
+| Pemeriksaan | Hasil |
+| --- | --- |
+| Backup dengan role yang mem-bypass RLS | berhasil (104K); file 0600, direktori 0700; sidecar `.meta` ada |
+| Restore sebagai role aplikasi | berhasil |
+| Jumlah baris hasil restore = `.meta` | `users` 5, `events` 8, `products` 33, `api_keys` 187, `webhook_endpoints` 17, `export_jobs` 14 |
+| Flag RLS per tabel dan policy | identik dengan sumber (5 tabel FORCE, 5 policy) |
+| Trigger, fungsi, index, constraint | identik: 2, 1, 75, 4 |
+| Extension dan tipe enum | identik: 1, 11 |
+| Role aplikasi | memiliki semua tabel; bisa membaca `users` dan `products` (tanpa konteks tenant: 5 dan 0 baris) |
+| `prisma migrate status` | `Database schema is up to date` |
+
+Harness drill (`dr-drill.sh`) dan pembungkus klien container tidak disimpan di repo.
+
+**Tidak tercakup:** database sumber tidak dihapus (bukan simulasi kehilangan primary); aplikasi/worker tidak dijalankan
+terhadap hasil restore (`GET /ready`); `scripts/verify-backup.sh` dan `deploy/scripts/backup-db.sh` (`.sql.gz`) tidak
+diuji; waktu backup/restore tidak diukur; klien `postgresql-client-16` yang terpasang di host tidak diuji; versi klien
+dan server di mesin production belum diperiksa.
