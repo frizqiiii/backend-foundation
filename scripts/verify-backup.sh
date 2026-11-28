@@ -71,6 +71,10 @@ if [ -z "${VERIFY_DATABASE_URL:-}" ]; then
   exit 1
 fi
 
+# `schema=` hanya dikenal Prisma; libpq (pg_dump/psql/pg_restore) menolaknya ("invalid URI query
+# parameter"). Dibuang di sini; parameter lain (mis. sslmode) tetap dipertahankan.
+VERIFY_DATABASE_URL=$(printf '%s' "$VERIFY_DATABASE_URL" | sed -E 's/([?&])schema=[^&]*&/\1/; s/[?&]schema=[^&]*$//')
+
 # Lapisan proteksi KEDUA (selain mewajibkan env var terpisah di atas):
 # tolak berjalan kalau `VERIFY_DATABASE_URL` KEBETULAN sama persis
 # dengan `DATABASE_URL` production di `.env` — mis. karena salin-tempel
@@ -78,6 +82,7 @@ fi
 # akibatnya kalau tidak.
 if [ -f "$ENV_FILE" ]; then
   PROD_DATABASE_URL=$(grep -E '^DATABASE_URL=' "$ENV_FILE" | head -n1 | cut -d '=' -f2- | tr -d '"'"'"'' || echo "")
+  PROD_DATABASE_URL=$(printf '%s' "$PROD_DATABASE_URL" | sed -E 's/([?&])schema=[^&]*&/\1/; s/[?&]schema=[^&]*$//')
   if [ -n "$PROD_DATABASE_URL" ] && [ "$PROD_DATABASE_URL" = "$VERIFY_DATABASE_URL" ]; then
     echo "FATAL: VERIFY_DATABASE_URL SAMA PERSIS dengan DATABASE_URL production di $ENV_FILE." >&2
     echo "Skrip ini akan MENIMPA database tujuan — pastikan menunjuk ke database verifikasi terpisah." >&2
