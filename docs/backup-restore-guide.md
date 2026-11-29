@@ -67,9 +67,9 @@ dan memicu `[GAGAL]` palsu. (3) `ENV_FILE` berakhir baris CRLF akan merusak URL 
 ./scripts/backup-db.sh
 # hasil: ./backups/backup_<timestamp>.dump
 
-# Format .sql.gz (deploy/scripts/backup-db.sh) — baca dari environment,
-# opsional upload S3
-DATABASE_URL="postgresql://..." BACKUP_S3_BUCKET="nama-bucket" \
+# Format .sql.gz (deploy/scripts/backup-db.sh) — baca dari environment (BUKAN dari .env),
+# opsional upload S3. Role WAJIB superuser/BYPASSRLS (lihat bagian role backup di atas).
+BACKUP_DATABASE_URL="postgresql://backup_role:<password>@host:5432/app_db" BACKUP_S3_BUCKET="nama-bucket" \
   ./deploy/scripts/backup-db.sh
 ```
 
@@ -78,6 +78,11 @@ DATABASE_URL="postgresql://..." BACKUP_S3_BUCKET="nama-bucket" \
 **Sebelum setiap deploy** (Phase 14 upgrade) — `deploy/scripts/deploy.sh`
 menjalankan `deploy/scripts/backup-db.sh` SEBELUM `prisma migrate deploy`,
 otomatis, tanpa perlu langkah manual terpisah.
+
+`deploy.sh` dan `deploy/scripts/backup-db.sh` **tidak membaca `.env`**: `BACKUP_DATABASE_URL` (atau `DATABASE_URL`
+dengan role yang mem-bypass RLS) harus sudah ada di environment shell yang menjalankannya, termasuk sesi SSH
+non-interaktif dari `deploy.yml`. Hindari menaruh `BACKUP_DATABASE_URL` di `.env` aplikasi: `.env` dimuat ke proses
+aplikasi, sehingga kredensial yang mem-bypass RLS ikut tersedia di sana.
 
 **Terjadwal harian** — cron (lihat `deploy/README.md` §6):
 ```

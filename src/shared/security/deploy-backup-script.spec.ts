@@ -8,7 +8,8 @@ import { gunzipSync } from 'node:zlib';
  * `deploy/scripts/backup-db.sh` (langkah [2/6] `deploy.sh`): file dump berisi data database, jadi tidak boleh
  * terbaca user lain, dan dump yang gagal tidak boleh tertinggal sebagai file yang tampak seperti backup.
  *
- * Skrip asli dijalankan sungguhan (bash + gzip); hanya `pg_dump` yang diganti stub di PATH. Dilewati di Windows.
+ * Skrip asli dijalankan sungguhan (bash + gzip); hanya `pg_dump` dan `psql` yang diganti stub di PATH.
+ * Dilewati di Windows.
  */
 const SCRIPT = path.resolve(__dirname, '../../../deploy/scripts/backup-db.sh');
 const runOnBashHost = process.platform === 'win32' ? describe.skip : describe;
@@ -20,14 +21,21 @@ runOnBashHost('deploy/scripts/backup-db.sh — izin file dan dump gagal', () => 
   let stubDir: string;
   let backupDir: string;
 
-  const stubPgDump = (body: string) => {
-    fs.writeFileSync(path.join(stubDir, 'pg_dump'), `#!/usr/bin/env bash\n${body}\n`, {
+  const stub = (name: string, body: string) => {
+    fs.writeFileSync(path.join(stubDir, name), `#!/usr/bin/env bash\n${body}\n`, {
       mode: 0o755,
     });
   };
+  const stubPgDump = (body: string) => stub('pg_dump', body);
+  // Jawaban `SELECT rolsuper OR rolbypassrls`; argumen dicatat untuk diperiksa tes.
+  const stubPsql = (body = 'echo t') => stub('psql', `echo "$*" >> "${root}/psql.args"\n${body}`);
+  const recordPgDump = () => stubPgDump(`echo "$*" >> "${root}/pg_dump.args"\necho "-- isi dump"`);
+  const args = (tool: string) => fs.readFileSync(path.join(root, `${tool}.args`), 'utf8');
 
   // `umask 022` di shell induk: tanpa umask di dalam skrip, hasilnya pasti 0644/0755.
-  const run = (): Promise<number> =>
+  const run = (
+    urls: Record<string, string> = { DATABASE_URL: 'postgresql://u:p@127.0.0.1:1/db' }
+  ): Promise<{ code: number; stderr: string }> =>
     new Promise((resolve) => {
       execFile(
         'bash',
@@ -35,12 +43,13 @@ runOnBashHost('deploy/scripts/backup-db.sh — izin file dan dump gagal', () => 
         {
           env: {
             PATH: `${stubDir}:${process.env.PATH ?? ''}`,
-            DATABASE_URL: 'postgresql://u:p@127.0.0.1:1/db',
+            ...urls,
             BACKUP_DIR: backupDir,
           },
           timeout: 20_000,
         },
-        (error) => resolve(error ? (typeof error.code === 'number' ? error.code : 1) : 0)
+        (error, _stdout, stderr) =>
+          resolve({ code: error ? (typeof error.code === 'number' ? error.code : 1) : 0, stderr })
       );
     });
 
@@ -51,6 +60,7 @@ runOnBashHost('deploy/scripts/backup-db.sh — izin file dan dump gagal', () => 
     stubDir = path.join(root, 'stub');
     backupDir = path.join(root, 'backups');
     fs.mkdirSync(stubDir);
+    stubPsql();
   });
 
   afterEach(() => {
@@ -60,7 +70,7 @@ runOnBashHost('deploy/scripts/backup-db.sh — izin file dan dump gagal', () => 
   it('dump berhasil: file 0600, direktori 0700, isi utuh, tanpa file .partial', async () => {
     stubPgDump('echo "-- isi dump"');
 
-    expect(await run()).toBe(0);
+    expect((await run()).code).toBe(0);
 
     const files = fs.readdirSync(backupDir);
     expect(files).toEqual([expect.stringMatching(/^backup_\d{8}_\d{6}\.sql\.gz$/)]);
@@ -73,7 +83,7 @@ runOnBashHost('deploy/scripts/backup-db.sh — izin file dan dump gagal', () => 
   it('pg_dump gagal di tengah jalan: exit non-zero dan tidak ada file tertinggal', async () => {
     stubPgDump('echo "-- dump parsial"\nexit 1');
 
-    expect(await run()).not.toBe(0);
+    expect((await run()).code).not.toBe(0);
     expect(fs.readdirSync(backupDir)).toEqual([]);
   });
 
@@ -81,7 +91,7 @@ runOnBashHost('deploy/scripts/backup-db.sh — izin file dan dump gagal', () => 
     // $PPID stub = proses bash yang menjalankan skrip.
     stubPgDump('echo "-- dump parsial"\nkill -TERM "$PPID"\nsleep 1');
 
-    expect(await run()).not.toBe(0);
+    expect((await run()).code).not.toBe(0);
     expect(fs.readdirSync(backupDir)).toEqual([]);
   });
 
@@ -92,7 +102,67 @@ runOnBashHost('deploy/scripts/backup-db.sh — izin file dan dump gagal', () => 
     fs.utimesSync(old, new Date('2020-01-01'), new Date('2020-01-01'));
     stubPgDump('exit 1');
 
-    expect(await run()).not.toBe(0);
+    expect((await run()).code).not.toBe(0);
     expect(fs.readdirSync(backupDir)).toEqual(['backup_20200101_000000.sql.gz']);
+  });
+
+  it('membuang parameter Prisma `schema=` sebelum URL dipakai psql dan pg_dump', async () => {
+    recordPgDump();
+
+    const res = await run({
+      DATABASE_URL: 'postgresql://u:p@127.0.0.1:1/db?schema=public&sslmode=require',
+    });
+
+    expect(res.code).toBe(0);
+    for (const tool of ['psql', 'pg_dump']) {
+      expect(args(tool)).toContain('postgresql://u:p@127.0.0.1:1/db?sslmode=require');
+      expect(args(tool)).not.toContain('schema=');
+    }
+  });
+
+  it('BACKUP_DATABASE_URL dipakai menggantikan DATABASE_URL', async () => {
+    recordPgDump();
+
+    const res = await run({
+      DATABASE_URL: 'postgresql://app:p@127.0.0.1:1/db',
+      BACKUP_DATABASE_URL: 'postgresql://backup:p@127.0.0.1:1/db?schema=public',
+    });
+
+    expect(res.code).toBe(0);
+    for (const tool of ['psql', 'pg_dump']) {
+      expect(args(tool)).toContain('postgresql://backup:p@127.0.0.1:1/db');
+      expect(args(tool)).not.toContain('app:p@');
+    }
+  });
+
+  it('cukup BACKUP_DATABASE_URL saja', async () => {
+    recordPgDump();
+
+    const res = await run({ BACKUP_DATABASE_URL: 'postgresql://backup:p@127.0.0.1:1/db' });
+
+    expect(res.code).toBe(0);
+  });
+
+  it.each([
+    ['role tunduk RLS', 'echo f', /tunduk pada Row-Level Security/],
+    ['tidak bisa terhubung', 'exit 2', /tidak bisa terhubung/],
+  ])('%s: berhenti sebelum pg_dump, tanpa file, password tidak dicetak', async (_n, psql, msg) => {
+    stubPsql(psql);
+    recordPgDump();
+
+    const res = await run({ DATABASE_URL: 'postgresql://u:rahasia123@127.0.0.1:1/db' });
+
+    expect(res.code).toBe(1);
+    expect(res.stderr).toMatch(msg);
+    expect(res.stderr).not.toContain('rahasia123');
+    expect(fs.existsSync(path.join(root, 'pg_dump.args'))).toBe(false);
+    expect(fs.existsSync(backupDir)).toBe(false);
+  });
+
+  it('tanpa kedua URL: berhenti dengan pesan yang jelas', async () => {
+    const res = await run({});
+
+    expect(res.code).toBe(1);
+    expect(res.stderr).toMatch(/DATABASE_URL tidak diset/);
   });
 });

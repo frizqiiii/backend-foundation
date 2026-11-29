@@ -103,8 +103,9 @@ verifikasi kalau DNS belum aktif.
 ```bash
 chmod +x deploy/scripts/backup-db.sh
 
-# Uji manual dulu sebelum dijadwalkan
-DATABASE_URL="postgresql://app_user:ganti-password-kuat@localhost:5432/app_db" \
+# Uji manual dulu sebelum dijadwalkan. WAJIB role yang mem-bypass RLS (superuser/BYPASSRLS);
+# role aplikasi (app_user) ditolak. Cara membuat role: docs/backup-restore-guide.md.
+BACKUP_DATABASE_URL="postgresql://backup_role:ganti-password-kuat@localhost:5432/app_db" \
   BACKUP_S3_BUCKET="nama-bucket-backup-anda" \
   ./deploy/scripts/backup-db.sh
 
