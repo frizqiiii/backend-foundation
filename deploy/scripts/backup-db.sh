@@ -9,7 +9,10 @@
 #
 # Variabel yang dibaca dari environment (isi lewat .env atau export
 # manual sebelum memanggil script ini):
-#   DATABASE_URL        — wajib, format standar Postgres connection URI
+#   DATABASE_URL        — format standar Postgres connection URI; dipakai kalau
+#                         BACKUP_DATABASE_URL kosong
+#   BACKUP_DATABASE_URL — opsional; role untuk backup. Role yang dipakai WAJIB
+#                         superuser atau BYPASSRLS (tabel memakai FORCE RLS)
 #   BACKUP_DIR          — opsional, default ./backups
 #   BACKUP_RETENTION_DAYS — opsional, default 7
 #   BACKUP_S3_BUCKET    — opsional; kalau diisi, backup ikut diunggah ke S3
@@ -28,8 +31,28 @@ TIMESTAMP="$(date +%Y%m%d_%H%M%S)"
 FILENAME="backup_${TIMESTAMP}.sql.gz"
 FILEPATH="${BACKUP_DIR}/${FILENAME}"
 
-if [ -z "${DATABASE_URL:-}" ]; then
-  echo "[ERROR] DATABASE_URL tidak diset. Backup dibatalkan." >&2
+BACKUP_URL="${BACKUP_DATABASE_URL:-${DATABASE_URL:-}}"
+if [ -z "$BACKUP_URL" ]; then
+  echo "[ERROR] DATABASE_URL tidak diset (dan BACKUP_DATABASE_URL kosong). Backup dibatalkan." >&2
+  exit 1
+fi
+# `schema=` hanya dikenal Prisma; libpq (psql/pg_dump) menolaknya. Parameter lain dipertahankan.
+BACKUP_URL=$(printf '%s' "$BACKUP_URL" | sed -E 's/([?&])schema=[^&]*&/\1/; s/[?&]schema=[^&]*$//')
+
+# Temuan T19 (sama dengan scripts/backup-db.sh): role yang tunduk RLS membuat pg_dump gagal. Diperiksa
+# SEBELUM ada file/folder yang dibuat. JANGAN diakali dengan --enable-row-security: backup-nya bisa KOSONG.
+if ! command -v psql >/dev/null 2>&1; then
+  echo "[ERROR] psql tidak ditemukan (dibutuhkan untuk memeriksa role backup). Backup dibatalkan." >&2
+  exit 1
+fi
+CAN_BYPASS_RLS=$(psql --dbname="$BACKUP_URL" -tAc "SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = current_user;" 2>/dev/null || echo "")
+if [ "$CAN_BYPASS_RLS" != "t" ]; then
+  if [ -z "$CAN_BYPASS_RLS" ]; then
+    echo "[ERROR] tidak bisa terhubung ke database untuk memeriksa role backup. Backup dibatalkan." >&2
+  else
+    echo "[ERROR] role backup tunduk pada Row-Level Security (butuh superuser atau BYPASSRLS)." >&2
+    echo "        Isi BACKUP_DATABASE_URL, lihat docs/backup-restore-guide.md. Backup dibatalkan." >&2
+  fi
   exit 1
 fi
 
@@ -41,7 +64,7 @@ echo "[INFO] Memulai backup -> ${FILEPATH}"
 # bernama *.partial sehingga tidak tampak seperti backup yang sah.
 PARTIAL="${FILEPATH}.partial"
 trap 'rm -f "$PARTIAL"' EXIT
-pg_dump "$DATABASE_URL" | gzip > "$PARTIAL"
+pg_dump "$BACKUP_URL" | gzip > "$PARTIAL"
 mv "$PARTIAL" "$FILEPATH"
 echo "[INFO] Backup lokal selesai ($(du -h "$FILEPATH" | cut -f1))"
 
