@@ -18,6 +18,10 @@
 
 set -euo pipefail
 
+# File dump berisi data database: tanpa umask ketat hasilnya 0644 dan folder baru 0755.
+# `umask 077` -> file 0600, folder yang BARU dibuat 0700 (izin folder/file lama tidak diubah).
+umask 077
+
 BACKUP_DIR="${BACKUP_DIR:-./backups}"
 RETENTION_DAYS="${BACKUP_RETENTION_DAYS:-7}"
 TIMESTAMP="$(date +%Y%m%d_%H%M%S)"
@@ -32,7 +36,13 @@ fi
 mkdir -p "$BACKUP_DIR"
 
 echo "[INFO] Memulai backup -> ${FILEPATH}"
-pg_dump "$DATABASE_URL" | gzip > "$FILEPATH"
+# Ditulis ke *.partial dulu; nama akhir hanya dipakai kalau pg_dump DAN gzip sukses (pipefail).
+# Trap EXIT menghapus sisa saat gagal atau dihentikan. Kalau proses di-SIGKILL, yang tertinggal
+# bernama *.partial sehingga tidak tampak seperti backup yang sah.
+PARTIAL="${FILEPATH}.partial"
+trap 'rm -f "$PARTIAL"' EXIT
+pg_dump "$DATABASE_URL" | gzip > "$PARTIAL"
+mv "$PARTIAL" "$FILEPATH"
 echo "[INFO] Backup lokal selesai ($(du -h "$FILEPATH" | cut -f1))"
 
 # --- Rotasi: hapus backup lokal yang lebih tua dari RETENTION_DAYS ---
