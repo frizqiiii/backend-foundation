@@ -100,6 +100,19 @@ verifikasi kalau DNS belum aktif.
 
 ## 6. Strategi Backup Database
 
+Backup butuh role yang mem-bypass RLS (cara membuatnya: `docs/backup-restore-guide.md`). Simpan URL-nya di
+`.env.backup` di root project, **bukan** di `.env` aplikasi. File ini dibaca `deploy/scripts/backup-db.sh`, termasuk saat
+dipanggil `deploy.sh`, harus dimiliki user yang menjalankan deploy/cron, dan ditolak kalau bisa diakses grup/user lain:
+
+```bash
+cd /var/www/backend-foundation
+[ -e .env.backup ] || install -m 600 /dev/null .env.backup
+nano .env.backup   # satu baris: BACKUP_DATABASE_URL="postgresql://backup_role:...@localhost:5432/app_db"
+```
+
+`BACKUP_DATABASE_URL` di environment tetap didahulukan. Batas: kalau aplikasi berjalan sebagai user OS yang sama,
+ia tetap bisa membaca file ini.
+
 ```bash
 chmod +x deploy/scripts/backup-db.sh
 
