@@ -103,6 +103,10 @@ untuk rincian teknis dan batasannya, buka dokumen yang disebutkan di tiap baris.
   diubah. Daftar juga tampil sebagai `enum` di OpenAPI.
 
 ### Keamanan
+- **File backup dan file lokal tidak lagi ikut ke git atau Docker build context** (#101, #102): `.gitignore` hanya
+  mengabaikan `backups/*.dump` dan `*.dump.meta`, bukan `*.sql.gz` dari `deploy/scripts/backup-db.sh`. `.dockerignore`
+  tidak memuat `backups`, `.env.*`, maupun `local-uploads/`. Kini seluruh `/backups/` diabaikan git, dan ketiganya
+  dikeluarkan dari build context. Batas: hanya `backups/` di root; `BACKUP_DIR` lain di dalam repo tidak tercakup.
 - **Header `X-Tenant-ID` kini terikat ke identitas pemanggil** (temuan S1, #58): sebelumnya user atau API key milik
   satu tenant bisa memilih tenant lain lewat header (terukur: JWT dan API key dengan `X-Tenant-ID: acme` sama-sama
   mendapat 200). Kini `assertTenantBinding` di `authMiddleware`: tenant diambil dari user (JWT) atau dari API key
@@ -173,6 +177,11 @@ untuk rincian teknis dan batasannya, buka dokumen yang disebutkan di tiap baris.
   runtime belum diuji.
 
 ### Diperbaiki
+- **Skrip backup/restore dan deploy** (#97-#100): `scripts/*.sh` dan `deploy/scripts/*.sh` kini executable (dengan mode
+  644, `./deploy/scripts/deploy.sh` di clone bersih gagal `Permission denied`). `backup-db.sh` dan `restore-db.sh`
+  menolak klien `pg_*` yang versi mayornya lebih baru dari server (darurat: `PG_ALLOW_NEWER_CLIENT=1`). Parameter URL
+  `schema=` milik Prisma dibuang sebelum URL dipakai tool PostgreSQL di tiga skrip `scripts/`. Drill ulang dengan klien
+  16.15 lolos (#103, `docs/disaster-recovery-drill-results.md`, termasuk daftar yang tidak tercakup).
 - **Array `scopes` (API key) dan `eventTypes` (webhook) kini dibatasi ukurannya**: keduanya hanya punya batas bawah,
   sehingga body 100 KB berisi puluhan ribu elemen lolos sampai validasi Zod, yang mencatat satu isu per elemen gagal
   (terukur: 50.000 elemen = 50.001 isu, ~32 MB heap, 110 ms untuk satu request). Kini jumlah dibatasi ke jumlah nilai
