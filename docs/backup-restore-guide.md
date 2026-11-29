@@ -79,10 +79,12 @@ BACKUP_DATABASE_URL="postgresql://backup_role:<password>@host:5432/app_db" BACKU
 menjalankan `deploy/scripts/backup-db.sh` SEBELUM `prisma migrate deploy`,
 otomatis, tanpa perlu langkah manual terpisah.
 
-`deploy.sh` dan `deploy/scripts/backup-db.sh` **tidak membaca `.env`**: `BACKUP_DATABASE_URL` (atau `DATABASE_URL`
-dengan role yang mem-bypass RLS) harus sudah ada di environment shell yang menjalankannya, termasuk sesi SSH
-non-interaktif dari `deploy.yml`. Hindari menaruh `BACKUP_DATABASE_URL` di `.env` aplikasi: `.env` dimuat ke proses
-aplikasi, sehingga kredensial yang mem-bypass RLS ikut tersedia di sana.
+`deploy.sh` dan `deploy/scripts/backup-db.sh` **tidak membaca `.env`**. `deploy/scripts/backup-db.sh` mencari URL
+dengan urutan: `BACKUP_DATABASE_URL` di environment, lalu `BACKUP_DATABASE_URL` di file `.env.backup` di root project
+(lokasi lain: `BACKUP_ENV_FILE`), lalu `DATABASE_URL` di environment. `.env.backup` dipakai untuk deploy lewat SSH
+non-interaktif (`deploy.yml`) dan harus `chmod 600`; file yang bisa diakses grup/user lain, atau tanpa nilai
+`BACKUP_DATABASE_URL`, membuat backup berhenti. Hindari menaruh `BACKUP_DATABASE_URL` di `.env` aplikasi: `.env` dimuat
+ke proses aplikasi, sehingga kredensial yang mem-bypass RLS ikut tersedia di sana. Setup: `deploy/README.md` §6.
 
 **Terjadwal harian** — cron (lihat `deploy/README.md` §6):
 ```

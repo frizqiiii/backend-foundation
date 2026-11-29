@@ -12,7 +12,9 @@
 #   DATABASE_URL        — format standar Postgres connection URI; dipakai kalau
 #                         BACKUP_DATABASE_URL kosong
 #   BACKUP_DATABASE_URL — opsional; role untuk backup. Role yang dipakai WAJIB
-#                         superuser atau BYPASSRLS (tabel memakai FORCE RLS)
+#                         superuser atau BYPASSRLS (tabel memakai FORCE RLS).
+#                         Kalau kosong di environment, dibaca dari .env.backup
+#   BACKUP_ENV_FILE     — opsional, default <root project>/.env.backup (chmod 600)
 #   BACKUP_DIR          — opsional, default ./backups
 #   BACKUP_RETENTION_DAYS — opsional, default 7
 #   BACKUP_S3_BUCKET    — opsional; kalau diisi, backup ikut diunggah ke S3
@@ -30,6 +32,30 @@ RETENTION_DAYS="${BACKUP_RETENTION_DAYS:-7}"
 TIMESTAMP="$(date +%Y%m%d_%H%M%S)"
 FILENAME="backup_${TIMESTAMP}.sql.gz"
 FILEPATH="${BACKUP_DIR}/${FILENAME}"
+
+# Prioritas: BACKUP_DATABASE_URL (environment) > BACKUP_DATABASE_URL di file .env.backup > DATABASE_URL.
+# File TERPISAH dari .env supaya kredensial yang mem-bypass RLS tidak ikut dimuat ke proses aplikasi.
+# (User OS yang sama tetap bisa membacanya.)
+if [ -z "${BACKUP_DATABASE_URL:-}" ]; then
+  PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+  ENV_BACKUP="${BACKUP_ENV_FILE:-${PROJECT_ROOT}/.env.backup}"
+  if [ -e "$ENV_BACKUP" ]; then
+    # Fail-closed: file yang bisa diakses grup/user lain ditolak. `ls -ldL` mengikuti symlink.
+    if [ "$(ls -ldL "$ENV_BACKUP" | cut -c5-10)" != "------" ]; then
+      echo "[ERROR] ${ENV_BACKUP} bisa diakses grup/user lain. Jalankan: chmod 600 ${ENV_BACKUP}. Backup dibatalkan." >&2
+      exit 1
+    fi
+    # Dibaca sebagai TEKS (tidak di-`source`, jadi isinya tidak pernah dieksekusi); CR dan tanda kutip dibuang.
+    BACKUP_DATABASE_URL=$(grep -E '^BACKUP_DATABASE_URL=' "$ENV_BACKUP" | head -n1 | cut -d '=' -f2- | tr -d '\r"'"'" || true)
+    if [ -z "$BACKUP_DATABASE_URL" ]; then
+      echo "[ERROR] ${ENV_BACKUP} tidak terbaca atau tidak memuat BACKUP_DATABASE_URL. Backup dibatalkan." >&2
+      exit 1
+    fi
+  elif [ -n "${BACKUP_ENV_FILE:-}" ]; then
+    echo "[ERROR] BACKUP_ENV_FILE tidak ditemukan: ${BACKUP_ENV_FILE}. Backup dibatalkan." >&2
+    exit 1
+  fi
+fi
 
 BACKUP_URL="${BACKUP_DATABASE_URL:-${DATABASE_URL:-}}"
 if [ -z "$BACKUP_URL" ]; then

@@ -9,9 +9,10 @@ import { gunzipSync } from 'node:zlib';
  * terbaca user lain, dan dump yang gagal tidak boleh tertinggal sebagai file yang tampak seperti backup.
  *
  * Skrip asli dijalankan sungguhan (bash + gzip); hanya `pg_dump` dan `psql` yang diganti stub di PATH.
+ * Yang dijalankan adalah SALINAN di direktori sementara, supaya `.env.backup` di root repo tidak ikut terbaca.
  * Dilewati di Windows.
  */
-const SCRIPT = path.resolve(__dirname, '../../../deploy/scripts/backup-db.sh');
+const SOURCE_SCRIPT = path.resolve(__dirname, '../../../deploy/scripts/backup-db.sh');
 const runOnBashHost = process.platform === 'win32' ? describe.skip : describe;
 
 jest.setTimeout(30_000);
@@ -20,6 +21,8 @@ runOnBashHost('deploy/scripts/backup-db.sh — izin file dan dump gagal', () => 
   let root: string;
   let stubDir: string;
   let backupDir: string;
+  let script: string;
+  let envBackup: string;
 
   const stub = (name: string, body: string) => {
     fs.writeFileSync(path.join(stubDir, name), `#!/usr/bin/env bash\n${body}\n`, {
@@ -39,7 +42,7 @@ runOnBashHost('deploy/scripts/backup-db.sh — izin file dan dump gagal', () => 
     new Promise((resolve) => {
       execFile(
         'bash',
-        ['-c', 'umask 022; exec bash "$0"', SCRIPT],
+        ['-c', 'umask 022; exec bash "$0"', script],
         {
           env: {
             PATH: `${stubDir}:${process.env.PATH ?? ''}`,
@@ -61,6 +64,10 @@ runOnBashHost('deploy/scripts/backup-db.sh — izin file dan dump gagal', () => 
     backupDir = path.join(root, 'backups');
     fs.mkdirSync(stubDir);
     stubPsql();
+    script = path.join(root, 'project', 'deploy', 'scripts', 'backup-db.sh');
+    fs.mkdirSync(path.dirname(script), { recursive: true });
+    fs.copyFileSync(SOURCE_SCRIPT, script);
+    envBackup = path.join(root, 'project', '.env.backup');
   });
 
   afterEach(() => {
@@ -164,5 +171,85 @@ runOnBashHost('deploy/scripts/backup-db.sh — izin file dan dump gagal', () => 
 
     expect(res.code).toBe(1);
     expect(res.stderr).toMatch(/DATABASE_URL tidak diset/);
+  });
+
+  describe('.env.backup', () => {
+    const APP = 'postgresql://app:p@127.0.0.1:1/db';
+    const FROM_FILE = 'postgresql://filerole:rahasia123@127.0.0.1:1/db';
+
+    const writeEnvBackup = (content: string, fileMode = 0o600, file = envBackup) => {
+      fs.writeFileSync(file, content);
+      fs.chmodSync(file, fileMode);
+    };
+
+    const expectRefused = (res: { code: number; stderr: string }, message: RegExp) => {
+      expect(res.code).toBe(1);
+      expect(res.stderr).toMatch(message);
+      expect(res.stderr).not.toContain('rahasia123');
+      expect(fs.existsSync(path.join(root, 'pg_dump.args'))).toBe(false);
+      expect(fs.existsSync(backupDir)).toBe(false);
+    };
+
+    beforeEach(() => recordPgDump());
+
+    it('dipakai, dan mengalahkan DATABASE_URL aplikasi (tanda kutip, CRLF, schema= dibersihkan)', async () => {
+      writeEnvBackup(
+        `# komentar\r\nBACKUP_DATABASE_URL="${FROM_FILE}?schema=public&sslmode=require"\r\n`
+      );
+
+      expect((await run({ DATABASE_URL: APP })).code).toBe(0);
+      expect(args('pg_dump')).toBe(`${FROM_FILE}?sslmode=require\n`);
+    });
+
+    it('BACKUP_DATABASE_URL dari environment tetap didahulukan, file tidak diperiksa', async () => {
+      writeEnvBackup(`BACKUP_DATABASE_URL=${FROM_FILE}\n`, 0o644);
+
+      const res = await run({ BACKUP_DATABASE_URL: 'postgresql://envrole:p@127.0.0.1:1/db' });
+
+      expect(res.code).toBe(0);
+      expect(args('pg_dump')).toBe('postgresql://envrole:p@127.0.0.1:1/db\n');
+    });
+
+    it('lokasi bisa diganti lewat BACKUP_ENV_FILE', async () => {
+      const custom = path.join(root, 'rahasia.env');
+      writeEnvBackup(`BACKUP_DATABASE_URL='${FROM_FILE}'\n`, 0o400, custom);
+
+      expect((await run({ BACKUP_ENV_FILE: custom })).code).toBe(0);
+      expect(args('pg_dump')).toBe(`${FROM_FILE}\n`);
+    });
+
+    it('isi file tidak pernah dieksekusi', async () => {
+      const marker = path.join(root, 'tereksekusi');
+      writeEnvBackup(`touch "${marker}"\nBACKUP_DATABASE_URL=${FROM_FILE}\n`);
+
+      expect((await run()).code).toBe(0);
+      expect(fs.existsSync(marker)).toBe(false);
+    });
+
+    it.each([
+      ['640', 0o640],
+      ['604', 0o604],
+      ['620', 0o620],
+      ['644', 0o644],
+    ])('ditolak kalau izinnya %s', async (_label, fileMode) => {
+      writeEnvBackup(`BACKUP_DATABASE_URL=${FROM_FILE}\n`, fileMode);
+
+      expectRefused(await run({ DATABASE_URL: APP }), /chmod 600/);
+    });
+
+    it.each(['', '# kosong\n', 'BACKUP_DATABASE_URL=\n', 'DATABASE_URL=postgresql://x\n'])(
+      'tanpa nilai BACKUP_DATABASE_URL (%j): berhenti, TIDAK jatuh ke DATABASE_URL',
+      async (content) => {
+        writeEnvBackup(content);
+
+        expectRefused(await run({ DATABASE_URL: APP }), /tidak memuat BACKUP_DATABASE_URL/);
+      }
+    );
+
+    it('BACKUP_ENV_FILE menunjuk file yang tidak ada: berhenti', async () => {
+      const res = await run({ DATABASE_URL: APP, BACKUP_ENV_FILE: path.join(root, 'tidak-ada') });
+
+      expectRefused(res, /BACKUP_ENV_FILE tidak ditemukan/);
+    });
   });
 });
