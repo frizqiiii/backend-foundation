@@ -19,7 +19,7 @@ graph TB
         Pull --> Migrate[3. prisma migrate deploy]
         Migrate --> Build[4. npm run build]
         Build --> Reload[5. pm2 reload - zero downtime]
-        Reload --> HealthCheck{6. Health check<br/>GET /health}
+        Reload --> HealthCheck{6. Health check<br/>GET /ready}
         HealthCheck -->|gagal| Rollback[rollback.sh - OTOMATIS]
         HealthCheck -->|sukses| Done[Deploy selesai]
     end
