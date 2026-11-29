@@ -14,6 +14,10 @@ untuk rincian teknis dan batasannya, buka dokumen yang disebutkan di tiap baris.
 ## [Belum dirilis]
 
 ### Ditambahkan
+- **URL role backup lewat `.env.backup`** (#107): `deploy/scripts/backup-db.sh` membaca `BACKUP_DATABASE_URL` dari file
+  terpisah dari `.env` aplikasi, sehingga deploy lewat SSH bisa menemukannya tanpa export manual. Environment tetap
+  didahulukan. File yang akan dibaca harus tidak bisa diakses grup/user lain dan memuat nilainya; kalau tidak, backup
+  berhenti. Batas: user OS yang sama tetap bisa membacanya. Setup: `deploy/README.md` §6.
 - **E2E terhadap stack Compose** (`npm run test:e2e:compose`, `scripts/e2e-compose.mjs`): 16 asersi lewat HTTP terhadap
   database sungguhan di bawah role non-superuser, mengunci hasil probe S1 (header tenant terikat identitas), R15 (produk
   per tenant), R20b (eventTypes webhook), R22 (tipe export tanpa tenant) dan R23 (API key tanpa header). Berbeda dari
@@ -103,6 +107,9 @@ untuk rincian teknis dan batasannya, buka dokumen yang disebutkan di tiap baris.
   diubah. Daftar juga tampil sebagai `enum` di OpenAPI.
 
 ### Keamanan
+- **Backup saat deploy tidak lagi terbaca user lain atau tertinggal setengah jadi** (#105): hasil
+  `deploy/scripts/backup-db.sh` bermode 0644, dan dump yang gagal tertinggal sebagai `backup_*.sql.gz`. Kini file baru
+  0600 (folder yang baru dibuat 0700), dan dump ditulis ke `*.partial` sampai sukses. Izin file/folder lama tidak diubah.
 - **File backup dan file lokal tidak lagi ikut ke git atau Docker build context** (#101, #102): `.gitignore` hanya
   mengabaikan `backups/*.dump` dan `*.dump.meta`, bukan `*.sql.gz` dari `deploy/scripts/backup-db.sh`. `.dockerignore`
   tidak memuat `backups`, `.env.*`, maupun `local-uploads/`. Kini seluruh `/backups/` diabaikan git, dan ketiganya
@@ -177,6 +184,10 @@ untuk rincian teknis dan batasannya, buka dokumen yang disebutkan di tiap baris.
   runtime belum diuji.
 
 ### Diperbaiki
+- **Backup saat deploy kini bisa berhasil di bawah Row-Level Security** (#106): `deploy/scripts/backup-db.sh` gagal
+  dengan URL ber-`?schema=` dan dengan role aplikasi. Kini `schema=` dibuang, `BACKUP_DATABASE_URL` didukung, dan role
+  tanpa bypass RLS ditolak sebelum file dibuat. **Perlu tindakan:** server butuh role superuser/`BYPASSRLS` untuk backup
+  (`docs/backup-restore-guide.md`). Dump dan restore diuji pada PostgreSQL 16 di sandbox; `deploy.sh` tidak dijalankan.
 - **Skrip backup/restore dan deploy** (#97-#100): `scripts/*.sh` dan `deploy/scripts/*.sh` kini executable (dengan mode
   644, `./deploy/scripts/deploy.sh` di clone bersih gagal `Permission denied`). `backup-db.sh` dan `restore-db.sh`
   menolak klien `pg_*` yang versi mayornya lebih baru dari server (darurat: `PG_ALLOW_NEWER_CLIENT=1`). Parameter URL
