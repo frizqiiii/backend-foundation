@@ -36,10 +36,10 @@ jobs:
   mutation:
     name: Stryker (full)
     runs-on: ubuntu-latest
-    # Run manual pertama di GitHub selesai dalam 30m34s; batas ini ~3x
-    # durasi itu (margin untuk hari runner lambat). Naikkan kalau run
-    # mingguan mulai mendekatinya.
-    timeout-minutes: 90
+    # Run hijau dengan 4 proses memakan ~31-38 menit. Dengan 2 proses (lihat
+    # langkah Stryker) durasinya diperkirakan lebih lama dan belum terukur,
+    # jadi batasnya longgar. Sesuaikan setelah ada data durasi.
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -60,7 +60,10 @@ jobs:
       - name: Stryker (full run)
         # Diagnostik: pencatat berkala menulis memori/CPU/proses terbesar ke LOG langkah ini tiap 10 detik. Saat langkah ini
         # dibatalkan, langkah sesudahnya (termasuk yang ber-`if: always()`) ikut terlewat, jadi satu-satunya data yang
-        # pasti selamat adalah yang sudah tertulis di log ini. Tidak mengubah perintah Stryker maupun kode keluarnya.
+        # pasti selamat adalah yang sudah tertulis di log ini. Heartbeat tidak mengubah kode keluar Stryker.
+        # `--concurrency 2`: default di runner 4 CPU adalah 4 proses penjalan tes. Pada dua run gagal 29 Nov 2026, RAM
+        # tersedia (dari 16 GB) turun di bawah 400 MB beberapa menit sebelum satu proses mati SIGKILL (tiga proses
+        # terbesar masing-masing ~3,4-4,2 GB). Pengirim SIGKILL belum terbukti. Pantau `avail` di heartbeat.
         run: |
           uname -r
           (
@@ -72,7 +75,7 @@ jobs:
           ) &
           HEARTBEAT=$!
           trap 'pkill -P "$HEARTBEAT" 2>/dev/null || true; kill "$HEARTBEAT" 2>/dev/null || true' EXIT
-          npx stryker run
+          npx stryker run --concurrency 2
       - name: Diagnosa OOM (hanya saat gagal)
         if: failure()
         run: |
