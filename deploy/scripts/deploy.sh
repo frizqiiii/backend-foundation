@@ -21,11 +21,12 @@ PROJECT_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 # memisah `/health` (liveness murni, TIDAK menyentuh database/Redis
 # sama sekali by design) dari `/ready` (readiness, MENGECEK koneksi
 # database/Redis), memakai `/health` di sini berarti gate rollback
-# otomatis TIDAK AKAN terpicu kalau deploy merusak DATABASE_URL/
-# koneksi Redis tapi proses Node-nya sendiri tetap hidup — false
-# positive "deploy sukses" untuk skenario kegagalan yang justru paling
-# umum (salah env var, migration yang membuat query gagal). `/ready`
-# adalah endpoint yang BENAR untuk gate ini.
+# otomatis TIDAK AKAN terpicu kalau deploy merusak DATABASE_URL tapi
+# proses Node-nya sendiri tetap hidup — false positive "deploy sukses".
+# `/ready` adalah endpoint yang BENAR untuk gate ini.
+# BATAS: `/ready` hanya 503 kalau cek PostgreSQL (`SELECT 1`) gagal atau
+# proses sedang shutdown. Redis/queue (opsional) yang mati tetap 200, dan
+# `SELECT 1` tidak mendeteksi migrasi yang merusak query ke tabel.
 HEALTH_CHECK_URL="${HEALTH_CHECK_URL:-http://127.0.0.1:3000/ready}"
 HEALTH_CHECK_RETRIES=10
 HEALTH_CHECK_DELAY_SECONDS=3

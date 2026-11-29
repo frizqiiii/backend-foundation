@@ -164,8 +164,11 @@ langkah manual terpisah seperti sebelumnya:
 5. `pm2 reload` — reload ZERO-DOWNTIME (cluster mode mematikan
    instance lama satu-per-satu sambil yang baru sudah menyala, bukan
    mematikan semua dulu).
-6. Health check `GET /health` diulang sampai 10x — **rollback OTOMATIS
+6. Health check `GET /ready` diulang sampai 10x — **rollback OTOMATIS
    ke commit sebelumnya** (`rollback.sh`) kalau semua percobaan gagal.
+   Batas gate ini: `/ready` gagal kalau aplikasi tidak menjawab, sedang shutdown, atau cek PostgreSQL
+   (`SELECT 1`) gagal. Redis/queue yang mati TETAP menghasilkan 200, dan `SELECT 1` tidak mendeteksi
+   migrasi yang merusak query ke tabel.
 
 Rollback otomatis ini HANYA mengembalikan **kode**, bukan skema/data
 database (lihat penjelasan lengkap kenapa di komentar `rollback.sh`)
