@@ -68,6 +68,19 @@ describe('batas ukuran di dokumentasi OpenAPI = batas yang ditegakkan zod', () =
     expect(accepts(max + 1)).toBe(false);
   });
 
+  it('url webhook: maxLength adalah panjang terpanjang yang diterima createWebhookEndpointSchema', () => {
+    const max = numberOf(requestBodyProperty(webhooksDocs, 'url'), 'maxLength');
+    const prefix = 'https://example.com/';
+    const accepts = (length: number): boolean =>
+      createWebhookEndpointSchema.safeParse({
+        url: prefix + 'a'.repeat(length - prefix.length),
+        eventTypes: [WEBHOOK_EVENT_TYPE_LIST[0]],
+      }).success;
+
+    expect(accepts(max)).toBe(true);
+    expect(accepts(max + 1)).toBe(false);
+  });
+
   it('eventTypes: minItems dan maxItems adalah batas jumlah yang diterima createWebhookEndpointSchema', () => {
     const schema = requestBodyProperty(webhooksDocs, 'eventTypes');
     const min = numberOf(schema, 'minItems');

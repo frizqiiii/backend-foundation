@@ -1,8 +1,11 @@
 import { z } from 'zod';
 import { WEBHOOK_EVENT_TYPE_LIST } from './webhook.events';
 
+// 2048 = batas praktis yang lazim untuk URL; tanpa batas, url sepanjang batas body JSON ikut tersimpan di database.
+export const WEBHOOK_URL_MAX_LENGTH = 2048;
+
 export const createWebhookEndpointSchema = z.object({
-  url: z.string().url('URL tidak valid'),
+  url: z.string().max(WEBHOOK_URL_MAX_LENGTH, 'URL maksimal 2048 karakter').url('URL tidak valid'),
   // R20b — hanya event type yang benar-benar dipicu aplikasi (`WEBHOOK_EVENT_TYPES`). Nama bebas sebelumnya membuat
   // salah ketik (mis. `prduct.created`) tersimpan dan diam-diam tidak pernah cocok dengan event mana pun.
   // Batas jumlah memakai `.pipe()`, BUKAN `.max()` langsung pada array enum: Zod tetap memeriksa SETIAP elemen sebelum

@@ -97,6 +97,7 @@ URL pihak ketiga yang didaftarkan user.
 **Alur pemakaian**:
 1. User mendaftarkan endpoint: `POST /api/v1/webhooks` dengan
    `{ url, eventTypes }` → mendapat `secret` (HANYA ditampilkan sekali).
+   `url` maksimal 2048 karakter (selain itu 422).
    `eventTypes` harus dari daftar yang dipicu aplikasi (selain itu 422):
    `product.created`, `product.upgraded`, `product.deleted`,
    `event.created`, `event.updated`, `event.deleted`
