@@ -1,5 +1,6 @@
 import { errorResponse, validationErrorResponse, serverErrorResponse } from './openapi.shared';
 import { WEBHOOK_EVENT_TYPE_LIST } from '../modules/webhooks/webhook.events';
+import { WEBHOOK_URL_MAX_LENGTH } from '../modules/webhooks/webhook.dto';
 
 const unauthorized = errorResponse(
   'Access token tidak ada/tidak valid/kedaluwarsa',
@@ -41,7 +42,12 @@ export const webhooksPaths = {
               type: 'object',
               required: ['url', 'eventTypes'],
               properties: {
-                url: { type: 'string', format: 'uri', example: 'https://example.com/hooks' },
+                url: {
+                  type: 'string',
+                  format: 'uri',
+                  maxLength: WEBHOOK_URL_MAX_LENGTH,
+                  example: 'https://example.com/hooks',
+                },
                 eventTypes: {
                   type: 'array',
                   items: { type: 'string', enum: [...WEBHOOK_EVENT_TYPE_LIST] },

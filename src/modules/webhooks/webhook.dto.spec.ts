@@ -17,6 +17,30 @@ describe('createWebhookEndpointSchema', () => {
     ).toBe(false);
   });
 
+  describe('batas panjang url', () => {
+    const prefix = 'https://example.com/';
+    const parseUrlOfLength = (length: number) =>
+      createWebhookEndpointSchema.safeParse({
+        url: prefix + 'a'.repeat(length - prefix.length),
+        eventTypes: ['product.created'],
+      });
+
+    // Angka ditulis literal (bukan konstanta) supaya perubahan batas yang tidak disengaja ketahuan.
+    it('menerima url tepat 2048 karakter', () => {
+      expect(parseUrlOfLength(2048).success).toBe(true);
+    });
+
+    it('menolak url 2049 karakter dengan pesan batas panjang', () => {
+      const result = parseUrlOfLength(2049);
+      expect(result.success).toBe(false);
+      if (!result.success) {
+        expect(result.error.issues.map((issue) => issue.message)).toEqual([
+          'URL maksimal 2048 karakter',
+        ]);
+      }
+    });
+  });
+
   it('menolak eventTypes array kosong', () => {
     expect(
       createWebhookEndpointSchema.safeParse({ url: 'https://example.com', eventTypes: [] }).success
