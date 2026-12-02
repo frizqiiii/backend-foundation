@@ -75,7 +75,13 @@ RUN apk add --no-cache --virtual .build-deps python3 make g++ \
 # ============================================================================
 FROM node:24-alpine AS runner
 WORKDIR /app
-RUN apk add --no-cache openssl libc6-compat
+# `apk upgrade` SEBELUM `apk add`: tag `node:24-alpine` bisa tertinggal dari repo Alpine, sehingga
+# image runner membawa paket OS (busybox, ssl_client) yang SUDAH punya versi perbaikan tapi belum
+# ter-upgrade. Gate Trivy menggagalkan build pada HIGH (CVE-2026-140044, busybox r31 -> r32).
+# Hanya stage `runner` yang dikirim ke production dan di-scan, jadi hanya di sini. Trade-off: hasil
+# build bergantung pada isi repo Alpine saat build (base image sudah memakai tag bergerak).
+RUN apk upgrade --no-cache \
+  && apk add --no-cache openssl libc6-compat
 
 # Image ini HANYA menjalankan `node dist/server.js`, tidak pernah
 # memanggil npm/yarn/corepack — hapus bawaan base image node:24-alpine
