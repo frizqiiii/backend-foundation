@@ -202,6 +202,7 @@ export const EN_MESSAGES: Readonly<Record<string, string>> = {
   'Anda tidak memiliki akses ke tenant yang diminta':
     'You do not have access to the requested tenant',
   'Pengguna tidak ditemukan': 'User not found',
+  'Aksi ini hanya untuk admin platform': 'This action is for platform admins only',
   'Tanpa header X-Tenant-ID, statistik ini hanya untuk admin platform':
     'Without an X-Tenant-ID header, these statistics are for platform admins only',
   'Metrik ini hanya tersedia untuk admin platform (tanpa header X-Tenant-ID)':

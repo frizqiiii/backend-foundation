@@ -3,6 +3,7 @@ import { prisma } from '../../shared/config/database';
 import { asyncHandler } from '../../shared/middlewares/async-handler';
 import { authMiddleware } from '../../shared/middlewares/auth.middleware';
 import { requirePermission } from '../../shared/middlewares/permission.middleware';
+import { requirePlatformAdmin } from '../../shared/middlewares/platform-admin.middleware';
 import { UserRepository } from '../users/user.repository';
 import { AuthRepository } from './auth.repository';
 import { AuthService } from './auth.service';
@@ -136,12 +137,14 @@ authRouter.put(
   '/admin/sso/:tenantSlug',
   authMiddleware,
   requirePermission('sso.manage'),
+  requirePlatformAdmin,
   asyncHandler(ssoAdminController.upsert)
 );
 authRouter.get(
   '/admin/sso/:tenantSlug',
   authMiddleware,
   requirePermission('sso.manage'),
+  requirePlatformAdmin,
   asyncHandler(ssoAdminController.get)
 );
 authRouter.get('/sso/:tenantSlug/login', asyncHandler(ssoController.login));

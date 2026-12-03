@@ -49,6 +49,12 @@ function buildHarness(): Harness {
     });
     // Blacklist token berbasis DB: `null` = token tidak dicabut (deep mock default `undefined` dianggap dicabut).
     prismaMock.blacklistedToken.findUnique.mockResolvedValue(null);
+    // `requirePlatformAdmin` membaca user dari database: admin platform = ADMIN tanpa tenant.
+    prismaMock.user.findFirst.mockResolvedValue({
+      id: 'admin-1',
+      role: 'ADMIN',
+      tenantId: null,
+    } as never);
     prismaMock.$queryRaw.mockResolvedValue([{ lastHash: null }] as never);
     prismaMock.$executeRaw.mockResolvedValue(1 as never);
     prismaMock.auditLog.create.mockImplementation(((args: { data: unknown }) =>
