@@ -71,6 +71,12 @@ untuk rincian teknis dan batasannya, buka dokumen yang disebutkan di tiap baris.
   response API (untuk event hapus hanya `{ id }`). Konstanta di `src/modules/webhooks/webhook.events.ts`.
 
 ### Diubah
+- **Mutation testing mingguan dibatasi 2 proses** (#110, `.github/workflows/mutation.yml`): `npx stryker run
+  --concurrency 2`, `timeout-minutes: 150`. Run dengan 4 proses kehabisan memori (`avail` di bawah 1 GB lalu satu proses
+  di-SIGKILL); satu run dengan 2 proses hijau (40 menit, `avail` terendah ~4,3 GB). Akar penyebab belum terbukti dan satu
+  run belum cukup membuktikan stabil jangka panjang.
+- **GitHub Actions di `ci.yml` (Dependabot)** (#111, #112): `anchore/sbom-action/download-syft` 0.24.4 dan
+  `sigstore/cosign-installer` 4.1.4. SHA yang di-pin cocok dengan tag resmi.
 - **Batas coverage dinaikkan mendekati angka nyata** (`jest.config.ts`): statements 90 menjadi 96, branches 84 menjadi 88,
   functions 86 menjadi 95, lines 90 menjadi 96 (angka nyata 97.89 / 90.42 / 97.31 / 98.16). Batas lama terlalu longgar:
   cakupan bisa turun sekitar 6 sampai 11 poin tanpa CI merah.
@@ -107,6 +113,31 @@ untuk rincian teknis dan batasannya, buka dokumen yang disebutkan di tiap baris.
   diubah. Daftar juga tampil sebagai `enum` di OpenAPI.
 
 ### Keamanan
+- **Route `/tenants` dan SSO admin hanya untuk admin platform** (#115): sebelumnya `tenant.manage` dan `sso.manage`
+  dipegang SETIAP user ber-role `ADMIN`, termasuk yang terikat satu tenant. Terukur lewat probe baca-saja di Compose:
+  `admin@example.com` (tenant `default`) bisa `GET /tenants` (200, semua tenant terbaca) dan lolos otorisasi untuk
+  konfigurasi SSO tenant lain (`/auth/admin/sso/acme` = 404 "belum punya konfigurasi", bukan 403). Dari membaca kode
+  (tidak dieksekusi): admin satu tenant bisa mengalihkan SSO tenant lain atau men-suspend-nya. Kini
+  `requirePlatformAdmin` (`src/shared/middlewares/platform-admin.middleware.ts`), dipasang setelah `requirePermission`
+  di 4 route `/tenants` dan `PUT`/`GET /auth/admin/sso/:tenantSlug`: hanya `ADMIN` dengan `tenantId` null, dibaca dari
+  database (bukan klaim token); API key ditolak; header `X-Tenant-ID` tidak memengaruhi keputusan; selain itu 403.
+  **Perlu tindakan:** `admin@example.com` tidak lagi bisa mengelola tenant/SSO. Seed menambah `platform@example.com`
+  (ADMIN tanpa tenant, password seed yang sama), jadi seed harus dijalankan ulang terhadap database yang dipakai
+  (untuk stack Compose: port 5432, bukan port di `.env` host kalau berbeda). Di server nyata, admin platform harus
+  berupa user `ADMIN` dengan `tenant_id` NULL. Diverifikasi di Compose: `admin@example.com` 403 di kedua route,
+  `platform@example.com` 200 di `/tenants` dan 404 (belum ada konfigurasi) di SSO.
+- **`bcrypt` 6 menghilangkan rantai `node-pre-gyp` dan `tar`** (#116): 18-20 advisory `tar` baru (HIGH) menggagalkan
+  `audit:check`. Satu-satunya jalur adalah `bcrypt 5 -> @mapbox/node-pre-gyp -> tar`, dan hanya dipakai saat install.
+  Menaikkan override `tar` ke 8 tidak bisa (node-pre-gyp 1.0.11 memakai `tar.extract()` gaya lama, gagal "extract needs
+  input or file", dan tar 8 butuh Node >= 22). `bcrypt` 6 memakai prebuild (glibc dan musl) tanpa keduanya; override
+  `tar` dihapus dan `allowScripts` menjadi `bcrypt@6.0.0`. Hash buatan bcrypt 5 tetap terverifikasi. Diverifikasi:
+  `npm ls tar` kosong, `audit:check` hanya menyisakan `zod` (diterima), `docker build` dan `require('bcrypt')` di image.
+- **Paket OS image runner di-upgrade saat build** (#117): Trivy menandai `busybox`, `busybox-binsh`, `ssl_client`
+  1.37.0-r31 (CVE-2026-140044, HIGH) karena tag `node:24-alpine` tertinggal dari repo Alpine (perbaikan r32). Stage
+  `runner` kini menjalankan `apk upgrade --no-cache` sebelum `apk add`. Batas: hasil build bergantung pada isi repo Alpine
+  saat build (base image sudah memakai tag bergerak).
+- **`cross-spawn` 7.0.6 menjadi 7.1.2** (#114, lockfile saja): GHSA-ghv9-86vm-4v8m / CVE-2026-137199 (command injection
+  khusus Windows), ada di dependency produksi lewat OpenTelemetry sehingga `audit:check` dan Trivy gagal.
 - **Backup saat deploy tidak lagi terbaca user lain atau tertinggal setengah jadi** (#105): hasil
   `deploy/scripts/backup-db.sh` bermode 0644, dan dump yang gagal tertinggal sebagai `backup_*.sql.gz`. Kini file baru
   0600 (folder yang baru dibuat 0700), dan dump ditulis ke `*.partial` sampai sukses. Izin file/folder lama tidak diubah.
@@ -184,6 +215,11 @@ untuk rincian teknis dan batasannya, buka dokumen yang disebutkan di tiap baris.
   runtime belum diuji.
 
 ### Diperbaiki
+- **`url` registrasi webhook dibatasi 2048 karakter** (#113): sebelumnya tanpa batas (hanya dibatasi body 100 KB). Lebih
+  dari itu = 422 ("URL maksimal 2048 karakter"); OpenAPI memuat `maxLength` yang sama dan nilainya dikunci tes.
+- **Dokumen health check deploy menyebut `/ready`** (#109, dokumen/komentar saja): `deploy/README.md` dan diagram
+  deployment kini sesuai `deploy.sh`. Batas yang dicatat: Redis/queue mati tetap 200 dan `SELECT 1` tidak mendeteksi
+  migrasi yang merusak query tabel, sehingga rollback otomatis tidak terpicu untuk dua kasus itu (perilaku tidak diubah).
 - **Backup saat deploy kini bisa berhasil di bawah Row-Level Security** (#106): `deploy/scripts/backup-db.sh` gagal
   dengan URL ber-`?schema=` dan dengan role aplikasi. Kini `schema=` dibuang, `BACKUP_DATABASE_URL` didukung, dan role
   tanpa bypass RLS ditolak sebelum file dibuat. **Perlu tindakan:** server butuh role superuser/`BYPASSRLS` untuk backup
