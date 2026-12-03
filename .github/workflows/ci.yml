@@ -201,9 +201,11 @@ jobs:
           tags: ghcr.io/${{ github.repository }}:${{ github.sha }}
 
       # Smoke test RUNTIME image (bukan sekadar build + scan): memuat modul native yang
-      # dibutuhkan aplikasi. `npm ci --ignore-scripts` di Dockerfile pernah menghasilkan
-      # image TANPA binding bcrypt (`bcrypt_lib.node`) yang lolos build, Trivy, SBOM, dan
-      # signing, tapi crash saat start — tidak ada yang MENJALANKAN image-nya. Hanya PR:
+      # dibutuhkan aplikasi. Dengan bcrypt 5, `npm ci --ignore-scripts` di Dockerfile pernah
+      # menghasilkan image TANPA binding bcrypt (`bcrypt_lib.node`) yang lolos build, Trivy, SBOM,
+      # dan signing, tapi crash saat start — tidak ada yang MENJALANKAN image-nya. Sejak bcrypt 6
+      # (#116) binding berupa prebuild di dalam paket; tes ini tetap dipertahankan karena hanya
+      # menjalankan image yang membuktikan modul native termuat di Alpine (musl). Hanya PR:
       # pada push, image sudah di-push ke registry dan tidak dimuat ke daemon runner.
       - name: Smoke test image (modul native bisa dimuat)
         if: github.event_name != 'push'

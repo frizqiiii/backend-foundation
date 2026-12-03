@@ -22,12 +22,15 @@ COPY package.json package-lock.json .npmrc ./
 # tidak terinstal (lihat stage prod-deps di bawah), script `prepare`
 # akan mencoba menjalankan binary yang tidak ada sama sekali.
 #
-# `npm rebuild bcrypt` (HANYA bcrypt) WAJIB setelah `npm ci --ignore-scripts`:
-# binding native bcrypt (`bcrypt_lib.node`) dibuat oleh install script-nya
-# sendiri, yang ikut dilewati --ignore-scripts. Tanpa langkah ini image
-# TIDAK PUNYA binding dan `require('bcrypt')` gagal ("Cannot find module
-# .../bcrypt_lib.node") — dibuktikan dengan `docker build` + `docker run`
-# di mesin development. python3/make/g++ (build-deps) ada persis untuk
+# `npm rebuild bcrypt` (HANYA bcrypt) setelah `npm ci --ignore-scripts`:
+# dengan bcrypt 5 langkah ini WAJIB — binding native (`bcrypt_lib.node`) dibuat
+# oleh install script-nya sendiri, yang ikut dilewati --ignore-scripts; tanpa
+# langkah ini image TIDAK PUNYA binding dan `require('bcrypt')` gagal ("Cannot
+# find module .../bcrypt_lib.node") — dibuktikan dengan `docker build` +
+# `docker run`. Sejak bcrypt 6 (#116) binding datang sebagai prebuild di dalam
+# paket (`prebuilds/linux-*/bcrypt.{glibc,musl}.node`, dimuat `node-gyp-build`),
+# jadi langkah ini tidak lagi menentukan; dipertahankan sebagai jaring pengaman
+# dan BELUM diuji dihapus di Alpine. python3/make/g++ (build-deps) ada persis untuk
 # langkah ini kalau tidak ada binary prebuilt untuk musl/Alpine, jadi
 # `apk del` HARUS sesudahnya. `npm rebuild <paket>` hanya menjalankan script
 # paket itu (bukan `prepare` husky milik proyek).
