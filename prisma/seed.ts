@@ -65,7 +65,7 @@ async function main() {
 
   // Admin PLATFORM (ADMIN tanpa tenant): satu-satunya yang boleh mengelola tenant lain (`/tenants`, `/auth/admin/sso/:slug`).
   // `admin@example.com` di atas adalah admin tenant `default` dan tidak punya akses itu. HANYA untuk development.
-  await prisma.user.upsert({
+  const platformAdmin = await prisma.user.upsert({
     where: { email: 'platform@example.com' },
     update: { emailVerifiedAt: SEED_EMAIL_VERIFIED_AT, tenantId: null, role: 'ADMIN' },
     create: {
@@ -211,6 +211,9 @@ async function main() {
   console.log('Seed selesai:');
   console.log(`  - Tenant: ${defaultTenant.slug} (default), ${acmeTenant.slug} (demo)`);
   console.log(`  - ${admin.email} (ADMIN, tenant: ${defaultTenant.slug})`);
+  console.log(
+    `  - ${platformAdmin.email} (ADMIN, tanpa tenant = admin platform untuk /tenants dan SSO)`
+  );
   console.log(`  - ${organizer.email} (ORGANIZER, tenant: ${defaultTenant.slug})`);
   console.log(`  - ${regularUser.email} (USER, tenant: ${defaultTenant.slug})`);
   console.log(`  - ${acmeUser.email} (USER, tenant: ${acmeTenant.slug})`);
