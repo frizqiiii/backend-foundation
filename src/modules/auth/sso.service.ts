@@ -17,6 +17,7 @@ import {
 } from '../../shared/utils/http-error';
 import { runWithTenantContext } from '../../shared/tenant/tenant-context';
 import type { UpsertSsoConnectionDto } from './sso.dto';
+import { assertSafeSsoIssuerUrl, assertSafeSsoMetadata } from './sso-issuer-guard';
 
 const STATE_TTL_SECONDS = 300; // 5 menit — cukup untuk user menyelesaikan login di IdP.
 // Kode tukar sekali-pakai antara callback (backend) -> frontend -> /consume.
@@ -67,6 +68,10 @@ export class SsoConnectionService {
     if (!tenant) {
       throw new NotFoundError(`Tenant '${tenantSlug}' tidak ditemukan`);
     }
+
+    // Temuan S2: tolak `issuerUrl` yang menunjuk ke host/IP internal SEBELUM tersimpan. Dicek ULANG di
+    // `SsoService.buildOidcClient` saat login (DNS bisa berubah sesudah konfigurasi disimpan).
+    await assertSafeSsoIssuerUrl(input.issuerUrl);
 
     const connection = await this.ssoConnectionRepository.upsert({
       tenantId: tenant.id,
@@ -320,7 +325,13 @@ export class SsoService {
     redirectUri: string
   ): Promise<Client> {
     const clientSecret = encryptionService.decrypt(connection.clientSecretEncrypted);
+    // Temuan S2: `Issuer.discover` melakukan request dari server, lalu `openid-client` mengikuti
+    // `token_endpoint`/`jwks_uri` dari dokumen metadata. Cek `issuerUrl` SEBELUM discover (DNS bisa berubah
+    // sejak konfigurasi disimpan) dan endpoint hasil discovery SESUDAHNYA. Batas yang diketahui: resolusi DNS
+    // oleh guard dan oleh klien HTTP terpisah, jadi DNS rebinding di antara keduanya tidak tertutup penuh.
+    await assertSafeSsoIssuerUrl(connection.issuerUrl);
     const issuer = await Issuer.discover(connection.issuerUrl);
+    await assertSafeSsoMetadata(issuer.metadata);
     return new issuer.Client({
       client_id: connection.clientId,
       client_secret: clientSecret,

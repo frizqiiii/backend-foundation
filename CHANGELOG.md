@@ -113,6 +113,15 @@ untuk rincian teknis dan batasannya, buka dokumen yang disebutkan di tiap baris.
   diubah. Daftar juga tampil sebagai `enum` di OpenAPI.
 
 ### Keamanan
+- **SSRF lewat `issuerUrl` SSO dimitigasi** (temuan S2): `Issuer.discover(issuerUrl)` melakukan request dari server dan
+  `openid-client` lalu mengikuti `token_endpoint`/`jwks_uri` dari dokumen metadata, tanpa guard SSRF (hanya webhook yang
+  punya). Kini `issuerUrl` dibatasi 2048 karakter, diperiksa `assertSafeOutboundUrl` saat disimpan dan tepat sebelum
+  discover di setiap login/callback, dan endpoint hasil discovery yang diakses server (token, jwks, userinfo) diperiksa
+  sesudahnya. Pengecualian development: `SSO_ALLOW_PRIVATE_ISSUER=true` (IdP di localhost); di production `true` membuat
+  aplikasi menolak start. **Perlu tindakan:** IdP yang `issuerUrl`-nya menunjuk ke host/IP privat atau lokal tidak lagi
+  bisa dipakai di production. Batas: DNS rebinding di antara cek guard dan request klien HTTP belum tertutup penuh; setiap
+  login menambah hingga 4 lookup DNS; diuji dengan guard tiruan, belum terhadap IdP sungguhan. Rincian:
+  `docs/sso-security-audit.md` S2.
 - **Route `/tenants` dan SSO admin hanya untuk admin platform** (#115): sebelumnya `tenant.manage` dan `sso.manage`
   dipegang SETIAP user ber-role `ADMIN`, termasuk yang terikat satu tenant. Terukur lewat probe baca-saja di Compose:
   `admin@example.com` (tenant `default`) bisa `GET /tenants` (200, semua tenant terbaca) dan lolos otorisasi untuk

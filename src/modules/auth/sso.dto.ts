@@ -8,10 +8,13 @@ import { z } from 'zod';
  * `SsoConnectionService.get`, yang sengaja tidak mengembalikan field
  * ini sama sekali, bahkan dalam bentuk terenkripsi).
  */
+export const SSO_ISSUER_URL_MAX_LENGTH = 2048;
+
 export const upsertSsoConnectionSchema = z.object({
   issuerUrl: z
     .string()
-    .url('issuerUrl harus URL valid, mis. https://login.microsoftonline.com/<tenant>/v2.0'),
+    .url('issuerUrl harus URL valid, mis. https://login.microsoftonline.com/<tenant>/v2.0')
+    .max(SSO_ISSUER_URL_MAX_LENGTH, 'issuerUrl maksimal 2048 karakter'),
   clientId: z.string().min(1),
   clientSecret: z.string().min(1),
   // Domain SAJA (bukan email lengkap) — mis. "acme.com", dipakai

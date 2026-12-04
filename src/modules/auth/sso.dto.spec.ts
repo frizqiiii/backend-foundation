@@ -1,4 +1,9 @@
-import { upsertSsoConnectionSchema, ssoCallbackQuerySchema, consumeSsoCodeSchema } from './sso.dto';
+import {
+  upsertSsoConnectionSchema,
+  ssoCallbackQuerySchema,
+  consumeSsoCodeSchema,
+  SSO_ISSUER_URL_MAX_LENGTH,
+} from './sso.dto';
 
 describe('upsertSsoConnectionSchema', () => {
   const validInput = {
@@ -22,6 +27,21 @@ describe('upsertSsoConnectionSchema', () => {
     expect(
       upsertSsoConnectionSchema.safeParse({ ...validInput, issuerUrl: 'bukan-url' }).success
     ).toBe(false);
+  });
+
+  it('issuerUrl: batas panjang 2048 — tepat 2048 diterima, 2049 ditolak dengan pesan yang jelas', () => {
+    const prefix = 'https://idp.example.com/';
+    const atLimit = prefix + 'a'.repeat(SSO_ISSUER_URL_MAX_LENGTH - prefix.length);
+    expect(atLimit).toHaveLength(2048);
+    expect(upsertSsoConnectionSchema.safeParse({ ...validInput, issuerUrl: atLimit }).success).toBe(
+      true
+    );
+
+    const result = upsertSsoConnectionSchema.safeParse({ ...validInput, issuerUrl: atLimit + 'a' });
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error.issues[0]?.message).toBe('issuerUrl maksimal 2048 karakter');
+    }
   });
 
   it('menolak clientId/clientSecret kosong', () => {

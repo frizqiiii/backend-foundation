@@ -234,6 +234,7 @@ export const EN_MESSAGES: Readonly<Record<string, string>> = {
     'Unknown event type. See the API documentation for the supported event types',
   'URL tidak valid': 'Invalid URL',
   'URL maksimal 2048 karakter': 'URL must be at most 2048 characters',
+  'issuerUrl maksimal 2048 karakter': 'issuerUrl must be at most 2048 characters',
   'Webhook endpoint tidak ditemukan': 'Webhook endpoint not found',
   'Pemilik API key ini tidak ditemukan': 'The owner of this API key was not found',
   'Token sudah dicabut (revoked). Silakan login ulang.':
