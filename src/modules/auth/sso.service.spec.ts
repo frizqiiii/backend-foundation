@@ -6,6 +6,7 @@ import type { UserRepository } from '../users/user.repository';
 import type { AuthService } from './auth.service';
 import { redisClient } from '../../shared/config/redis';
 import { encryptionService } from '../../shared/security/encryption.service';
+import { assertSafeSsoIssuerUrl, assertSafeSsoMetadata } from './sso-issuer-guard';
 import {
   BadRequestError,
   UnauthorizedError,
@@ -22,6 +23,14 @@ import {
  * pun selama test ini.
  */
 jest.mock('openid-client');
+
+/**
+ * Temuan S2 — guard SSRF di-automock: TIDAK ADA lookup DNS sungguhan ke `idp.example.com`. Perilaku guard itu
+ * sendiri diuji di `sso-issuer-guard.spec.ts`; di sini yang diuji adalah PEMASANGANNYA di `buildOidcClient`.
+ */
+jest.mock('./sso-issuer-guard');
+const mockedGuardUrl = assertSafeSsoIssuerUrl as jest.Mock;
+const mockedGuardMetadata = assertSafeSsoMetadata as jest.Mock;
 
 // Temuan T16 — `state` dan kode tukar diambil lewat `MULTI GET/DEL EXEC` (atomik), bukan `get` lalu `del`.
 const mockTakeChain = {
@@ -196,6 +205,50 @@ describe('SsoService', () => {
         code_challenge: 'mock-code-challenge',
         code_challenge_method: 'S256',
       });
+    });
+  });
+
+  describe('temuan S2 — SSRF lewat issuerUrl (dijaga di buildOidcClient)', () => {
+    it('memeriksa issuerUrl SEBELUM Issuer.discover, dan endpoint hasil discovery SESUDAHNYA', async () => {
+      const metadata = { token_endpoint: 'https://idp.example.com/token' };
+      MockedIssuer.discover.mockResolvedValue({ Client: MockOidcClient, metadata } as never);
+      mockAuthorizationUrl.mockReturnValue('https://idp.example.com/authorize?...');
+
+      await ssoService.buildAuthorizationUrl('acme');
+
+      expect(mockedGuardUrl).toHaveBeenCalledWith(connection.issuerUrl);
+      expect(mockedGuardMetadata).toHaveBeenCalledWith(metadata);
+      const urlOrder = mockedGuardUrl.mock.invocationCallOrder[0] as number;
+      const discoverOrder = MockedIssuer.discover.mock.invocationCallOrder[0] as number;
+      const metadataOrder = mockedGuardMetadata.mock.invocationCallOrder[0] as number;
+      expect(urlOrder).toBeLessThan(discoverOrder);
+      expect(discoverOrder).toBeLessThan(metadataOrder);
+    });
+
+    it('issuerUrl tidak aman: ditolak, Issuer.discover TIDAK dipanggil dan tidak ada state tersimpan', async () => {
+      mockedGuardUrl.mockRejectedValueOnce(
+        new BadRequestError('URL menunjuk ke alamat IP yang tidak diizinkan')
+      );
+
+      await expect(ssoService.buildAuthorizationUrl('acme')).rejects.toThrow(
+        'URL menunjuk ke alamat IP yang tidak diizinkan'
+      );
+
+      expect(MockedIssuer.discover).not.toHaveBeenCalled();
+      expect(mockedRedis.set).not.toHaveBeenCalled();
+    });
+
+    it('endpoint hasil discovery tidak aman: ditolak, client OIDC TIDAK dibuat dan tidak ada state tersimpan', async () => {
+      mockedGuardMetadata.mockRejectedValueOnce(
+        new BadRequestError('URL menunjuk ke host yang tidak diizinkan')
+      );
+
+      await expect(ssoService.buildAuthorizationUrl('acme')).rejects.toThrow(
+        'URL menunjuk ke host yang tidak diizinkan'
+      );
+
+      expect(mockAuthorizationUrl).not.toHaveBeenCalled();
+      expect(mockedRedis.set).not.toHaveBeenCalled();
     });
   });
 

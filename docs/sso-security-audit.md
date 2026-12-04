@@ -52,13 +52,27 @@ Belum direproduksi karena butuh IdP sungguhan.
 simpan hash-nya di data `state` di Redis, lalu wajibkan cookie itu cocok di `/callback`. **Trade-off:** callback yang dibuka di
 browser/perangkat lain (mis. pindah dari aplikasi mobile ke browser, webview tertanam) akan ditolak. Perlu keputusanmu.
 
-### S2. SSRF lewat `issuerUrl` [dibaca] — dinilai rendah (hanya admin `sso.manage`)
+### S2. SSRF lewat `issuerUrl` — DIMITIGASI, sisa: DNS rebinding [dites-tiruan] — dinilai rendah (hanya admin platform)
 
-`Issuer.discover(connection.issuerUrl)` melakukan permintaan dari server, dan `openid-client` lalu mengikuti `token_endpoint`,
-`jwks_uri`, dst. dari dokumen metadata. `ssrf-guard.ts` sudah dipakai untuk webhook, tetapi TIDAK dipakai untuk SSO
-(`sso.dto.ts` hanya `.url()`). Admin platform yang dikompromikan bisa mengarahkan server ke alamat internal. Mitigasi penuh
-tidak cukup dengan memeriksa `issuerUrl`; semua endpoint hasil discovery harus divalidasi atau koneksi dibatasi ke IP publik,
-dan dev lokal dengan IdP di `localhost` perlu pengecualian eksplisit.
+Masalah asli [dibaca]: `Issuer.discover(connection.issuerUrl)` melakukan permintaan dari server, dan `openid-client` lalu
+mengikuti `token_endpoint`, `jwks_uri`, dst. dari dokumen metadata. `ssrf-guard.ts` hanya dipakai untuk webhook, sedangkan
+`sso.dto.ts` hanya memakai `.url()`. Sejak #115 hanya admin platform (ADMIN tanpa tenant) yang bisa mengisi `issuerUrl`.
+
+Mitigasi:
+- `issuerUrl` dibatasi 2048 karakter (`SSO_ISSUER_URL_MAX_LENGTH`, 422 di atasnya).
+- `assertSafeOutboundUrl` (guard yang sama dengan webhook) memeriksa `issuerUrl` (1) saat konfigurasi disimpan
+  (`SsoConnectionService.upsert`) dan (2) tepat sebelum `Issuer.discover` di setiap login dan callback
+  (`SsoService.buildOidcClient`), karena DNS bisa berubah sesudah konfigurasi tersimpan.
+- Endpoint hasil discovery yang diakses SERVER (`token_endpoint`, `jwks_uri`, `userinfo_endpoint`) diperiksa dengan guard yang
+  sama sesudah discover. `authorization_endpoint` dan `end_session_endpoint` tidak diperiksa: itu tujuan redirect browser,
+  bukan request server.
+- Pengecualian development: `SSO_ALLOW_PRIVATE_ISSUER=true` melewati semua pemeriksaan di atas supaya IdP di localhost bisa
+  dipakai (mis. Keycloak lokal). Default `false`; di production `true` membuat aplikasi menolak start.
+
+Batas yang diketahui: guard me-resolve DNS sendiri, lalu klien HTTP `openid-client` me-resolve lagi, jadi DNS rebinding di
+antara keduanya tidak tertutup penuh. Menutupnya butuh koneksi yang dikunci ke IP hasil cek (mis.
+`custom.setHttpOptionsDefaults({ lookup })`); belum dikerjakan. Setiap login kini menambah hingga 4 lookup DNS. Pengujian
+memakai guard tiruan (perilaku guard sendiri diuji di `ssrf-guard.spec.ts`); belum diuji terhadap IdP sungguhan.
 
 ### S3. Klaim `email_verified` tidak diperiksa; auto-link berdasarkan email [dibaca] — dinilai rendah sampai sedang
 

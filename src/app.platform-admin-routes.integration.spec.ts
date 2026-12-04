@@ -14,6 +14,12 @@ jest.mock('./shared/config/database', () => {
   return { prisma: prismaMockInstance, prismaRead: prismaMockInstance };
 });
 
+// `PUT /auth/admin/sso/:slug` kini memeriksa `issuerUrl` lewat guard SSRF (temuan S2) yang me-resolve DNS; spec ini
+// tentang OTORISASI route, jadi guard di-mock agar tidak bergantung pada jaringan.
+jest.mock('./shared/security/ssrf-guard', () => ({
+  assertSafeOutboundUrl: jest.fn().mockResolvedValue(undefined),
+}));
+
 jest.setTimeout(30_000);
 
 interface Harness {

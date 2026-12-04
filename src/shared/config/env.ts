@@ -146,6 +146,12 @@ export const env = cleanEnv(process.env, {
   // dipakai jauh lebih aman). Frontend menukar kode ini lewat
   // `POST /auth/sso/consume`.
   SSO_FRONTEND_CALLBACK_URL: str({ default: '' }),
+  // Temuan S2 (SSRF lewat `issuerUrl`) — `true` MELEWATI pemeriksaan `assertSafeOutboundUrl` untuk
+  // `issuerUrl` dan endpoint hasil discovery yang diakses server (token_endpoint, jwks_uri,
+  // userinfo_endpoint), supaya IdP di localhost/jaringan privat bisa dipakai saat DEVELOPMENT
+  // (mis. Keycloak lokal). Default `false`. Di production, `true` membuat aplikasi menolak start
+  // (lihat pemeriksaan sesudah validasi JWT_SECRET di bawah).
+  SSO_ALLOW_PRIVATE_ISSUER: bool({ default: false }),
   // Fase 2 (Data retention policy) — akun yang di-soft-delete admin
   // (`DELETE /users/:id`) otomatis di-erasure PII-nya (scrub
   // permanen) setelah masa tenggang ini berlalu, lewat
@@ -312,6 +318,15 @@ if (env.NODE_ENV === 'production' && isWeakSecret(env.JWT_SECRET)) {
     `PERINGATAN: JWT_SECRET saat ini lemah (kurang dari ${MIN_JWT_SECRET_LENGTH} karakter atau nilai umum). ` +
       `Ini diizinkan di development, TAPI WAJIB diganti dengan secret yang kuat sebelum deploy ke production.`
   );
+}
+
+if (env.NODE_ENV === 'production' && env.SSO_ALLOW_PRIVATE_ISSUER) {
+  // eslint-disable-next-line no-console -- fail-fast startup error, sebelum logger (Pino) sempat terpasang
+  console.error(
+    'FATAL: SSO_ALLOW_PRIVATE_ISSUER=true tidak diizinkan di production ' +
+      '(mematikan perlindungan SSRF untuk issuerUrl SSO). Hapus variabel ini atau set ke false.'
+  );
+  process.exit(1);
 }
 
 /**
