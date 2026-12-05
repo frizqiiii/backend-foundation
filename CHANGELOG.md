@@ -113,6 +113,13 @@ untuk rincian teknis dan batasannya, buka dokumen yang disebutkan di tiap baris.
   diubah. Daftar juga tampil sebagai `enum` di OpenAPI.
 
 ### Keamanan
+- **Penautan otomatis SSO ke akun lokal yang sudah ada diperketat** (temuan S3): login SSO pertama menautkan akun lokal
+  lewat email hanya dengan syarat "bukan milik tenant lain". Probe di sandbox (IdP tiruan, `openid-client` asli, Redis
+  sungguhan) menautkan dan menerbitkan token pada empat kasus: IdP tanpa `email_verified`, `email_verified=false`, akun
+  TANPA tenant (termasuk ADMIN platform, kalau emailnya ada di domain tenant), dan akun lokal yang belum terverifikasi
+  (bisa didaftarkan orang lain lebih dulu). Kini keempatnya 403. **Perlu tindakan:** IdP yang tidak mengirim
+  `email_verified` (mis. Entra ID tanpa klaim opsional) tidak lagi bisa menautkan ke akun lokal yang sudah ada; user baru
+  tetap bisa. Pola yang sama di login Google/GitHub belum diubah. Rincian: `docs/sso-security-audit.md` S3.
 - **Login CSRF SSO, jalur 1 ditutup** (temuan S1): sebelumnya `state` SSO hanya ada di Redis, jadi URL callback yang dimulai
   penyerang bisa dibuka di browser korban dan korban masuk sebagai akun penyerang (probe di sandbox dengan `openid-client`
   asli, Redis sungguhan, dan IdP tiruan: callback 302, `consume` 200 dengan token penyerang). Kini `/login` menyetel cookie

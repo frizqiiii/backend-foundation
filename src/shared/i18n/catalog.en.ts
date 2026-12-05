@@ -113,6 +113,12 @@ export const EN_MESSAGES: Readonly<Record<string, string>> = {
   'Konfigurasi SSO tenant berhasil diambil': 'Tenant SSO configuration retrieved successfully',
   'Konfigurasi SSO tenant berhasil disimpan': 'Tenant SSO configuration saved successfully',
   'Login SSO berhasil': 'SSO login successful',
+  'Email ini milik akun tanpa tenant — SSO tenant tidak menautkannya.':
+    'This email belongs to an account without a tenant — tenant SSO does not link it.',
+  'Akun dengan email ini sudah ada, tetapi identity provider tidak menyatakan email itu terverifikasi (email_verified) — penautan otomatis ditolak.':
+    'An account with this email already exists, but the identity provider did not state the email as verified (email_verified) — automatic linking was refused.',
+  'Akun dengan email ini sudah ada tetapi emailnya belum diverifikasi — SSO tidak menautkannya. Lakukan reset password lalu verifikasi email akun itu, atau hubungi admin.':
+    "An account with this email already exists but its email is not verified — SSO does not link it. Reset the password and then verify that account's email, or contact an admin.",
   'Login SSO ini tidak dimulai dari browser ini — silakan mulai login ulang dari aplikasi.':
     'This SSO login was not started from this browser — please start the login again from the app.',
   'SSO_FRONTEND_CALLBACK_URL belum dikonfigurasi di server ini.':

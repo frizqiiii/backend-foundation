@@ -267,7 +267,10 @@ export class SsoService {
           connection.tenantId,
           claims.sub,
           email,
-          (claims.name as string | undefined) ?? email
+          (claims.name as string | undefined) ?? email,
+          // Temuan S3: HANYA `true` (boolean) yang dihitung terverifikasi; klaim yang tidak ada, `false`,
+          // atau string `"true"` dari IdP yang tidak patuh spesifikasi dianggap tidak terverifikasi.
+          claims.email_verified === true
         );
         const authResponse = await this.authService.issueTokensForUser(user);
 
@@ -371,12 +374,25 @@ export class SsoService {
    * jalur masuk yang terikat identitas ORGANISASI (tenant), berbeda
    * dari OAuth konsumen (Google/GitHub) yang tidak punya konsep
    * tenant sama sekali.
+   *
+   * Temuan S3 — penautan otomatis ke akun lokal yang SUDAH ADA (login SSO pertama, dicari lewat email)
+   * hanya diizinkan kalau ketiganya terpenuhi; selain itu 403:
+   * 1. akun itu milik tenant koneksi ini. `tenantId = null` (admin platform, user yang register tanpa
+   *    `X-Tenant-ID`) ikut DITOLAK: sebelumnya lolos karena syaratnya `user.tenantId && ...`, sehingga
+   *    IdP milik tenant bisa menerbitkan token untuk akun tanpa tenant, termasuk ADMIN platform;
+   * 2. IdP menyatakan `email_verified === true` (pola "nOAuth": IdP yang membiarkan pengguna mengisi
+   *    email sembarang di domainnya bisa mengambil alih akun lokal);
+   * 3. akun lokal sudah terverifikasi (`emailVerifiedAt`): akun yang belum terverifikasi bisa saja
+   *    didaftarkan orang lain lebih dulu dengan password miliknya (pembajakan pra-akun).
+   * User BARU (JIT) tidak terkena syarat ini: tidak ada akun yang bisa diambil alih. Login berikutnya
+   * lewat `(tenantId, sub)` yang sudah tertaut juga tidak.
    */
   private async findOrProvisionUser(
     tenantId: string,
     subject: string,
     email: string,
-    name: string
+    name: string,
+    emailVerifiedByIdp: boolean
   ): Promise<SsoUser> {
     const existingIdentity = await this.ssoIdentityRepository.findByTenantAndSubject(
       tenantId,
@@ -391,10 +407,27 @@ export class SsoService {
     }
 
     let user = await this.userRepository.findByEmail(email);
-    if (user && user.tenantId && user.tenantId !== tenantId) {
-      throw new ForbiddenError(
-        'Email ini sudah terdaftar di tenant lain — SSO tidak menautkan lintas-tenant.'
-      );
+    if (user) {
+      if (user.tenantId === null) {
+        throw new ForbiddenError(
+          'Email ini milik akun tanpa tenant — SSO tenant tidak menautkannya.'
+        );
+      }
+      if (user.tenantId !== tenantId) {
+        throw new ForbiddenError(
+          'Email ini sudah terdaftar di tenant lain — SSO tidak menautkan lintas-tenant.'
+        );
+      }
+      if (!emailVerifiedByIdp) {
+        throw new ForbiddenError(
+          'Akun dengan email ini sudah ada, tetapi identity provider tidak menyatakan email itu terverifikasi (email_verified) — penautan otomatis ditolak.'
+        );
+      }
+      if (!user.emailVerifiedAt) {
+        throw new ForbiddenError(
+          'Akun dengan email ini sudah ada tetapi emailnya belum diverifikasi — SSO tidak menautkannya. Lakukan reset password lalu verifikasi email akun itu, atau hubungi admin.'
+        );
+      }
     }
 
     if (!user) {
