@@ -152,10 +152,38 @@ belum terverifikasi harus reset password lalu verifikasi email dulu. Alternatif 
 memeriksa `emailVerifiedAt` akun lokal (kasus 3) maupun tenant akun. Login Google memeriksa token, tetapi tidak
 `email_verified` dari payload. Belum diukur; kandidat item terpisah.
 
-### S4. Email peka huruf besar/kecil di seluruh aplikasi [dibaca] — dinilai rendah
+### S4. Email peka huruf besar/kecil di seluruh aplikasi — DIPERBAIKI [dijalankan] — dinilai rendah
 
-Tidak ada normalisasi email (`toLowerCase`) di pendaftaran, repository, maupun SSO. `Budi@acme.com` dari IdP tidak menemukan
-akun `budi@acme.com`, sehingga akun ganda bisa terbentuk. Bukan spesifik SSO.
+`users.email` unik secara peka huruf besar/kecil dan tidak ada normalisasi di DTO auth, repository, OAuth, maupun SSO:
+`Budi@acme.com` dan `budi@acme.com` bisa menjadi dua akun, login/lupa-password dengan ejaan huruf lain tidak menemukan
+akunnya, dan email dari Google/SSO dengan ejaan lain membuat akun baru. Bukan spesifik SSO.
+
+**Perbaikan.**
+- `normalizeEmail` (`src/shared/utils/email.ts`): `trim()` lalu HANYA huruf ASCII A-Z dikecilkan. Dipakai di
+  `UserRepository.findByEmail`/`create` (menutup jalur OAuth/SSO yang tidak lewat DTO). DTO auth (register, login,
+  forgot-password) memakai `z.string().trim().toLowerCase().email()` — hasilnya sama karena regex email Zod hanya menerima
+  ASCII — sehingga kunci lockout login juga kanonik.
+- Migration `20261205000000_users_email_normalized`: (1) gagal SEBELUM mengubah data kalau ada baris yang hanya berbeda
+  huruf/spasi; (2) menyamakan data lama; (3) `CHECK users_email_normalized (email = translate(btrim(email), 'A..Z',
+  'a..z'))`, supaya jalur kode yang lupa menormalisasi gagal keras, bukan membuat duplikat diam-diam. Prisma tidak
+  memodelkan CHECK, jadi tidak menimbulkan drift.
+
+**Kenapa ASCII-only, bukan `toLowerCase()`/`lower()` [dijalankan].** Di Postgres 16.15 (C.UTF-8), `İ` dikecilkan JS menjadi
+`i̇` (i + titik gabung) dan oleh `lower()` menjadi `i`; hasil `lower()` juga bergantung locale database. Versi ASCII-only
+dibandingkan untuk 63.458 karakter (seluruh BMP kecuali surrogate, plus tiga karakter astral) antara `normalizeEmail` dan
+`translate(btrim(...))`: 0 beda, dan 0 hasil yang ditolak CHECK. Konsekuensi: huruf besar NON-ASCII dari IdP tetap peka
+huruf (praktis tidak terjadi pada alamat email).
+
+**Bukti [dijalankan].** Migration di Postgres 16.15 setelah semua migration sebelumnya: data huruf campur + spasi →
+kanonik, sesudahnya insert huruf besar/spasi ditolak CHECK dan duplikat beda huruf ditolak unique; data bentrok →
+`RAISE EXCEPTION` di statement pertama, data tidak berubah, constraint tidak terpasang; tabel kosong → constraint
+terpasang. Unit test: `email.spec.ts`, `auth.dto.spec.ts` (blok S4), `user.repository.spec.ts` (blok S4). Tujuh mutasi
+manual yang lolos `tsc` semuanya membuat tes gagal.
+
+**Kalau migration gagal karena duplikat.** Cari dengan
+`SELECT lower(btrim(email)), array_agg(id ORDER BY created_at) FROM users GROUP BY 1 HAVING count(*) > 1;`, putuskan akun
+mana yang dipertahankan (relasi refresh token, OAuth, SSO, produk, dst.), ubah/hapus sisanya, lalu
+`npx prisma migrate resolve --rolled-back 20261205000000_users_email_normalized` dan `npx prisma migrate deploy`.
 
 ### S5. Catatan desain [dibaca]
 

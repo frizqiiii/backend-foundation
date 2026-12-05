@@ -117,3 +117,27 @@ describe('P5 — paginationQuerySchema', () => {
     expect(paginationQuerySchema.safeParse({ limit: '101' }).success).toBe(false);
   });
 });
+
+describe('temuan S4 — email dinormalisasi di DTO auth (trim + huruf kecil)', () => {
+  const raw = '  Budi.Santoso@Acme.COM ';
+
+  it('register: email tersimpan kanonik', () => {
+    const result = registerSchema.parse({ name: 'Budi', email: raw, password: 'Password123' });
+    expect(result.email).toBe('budi.santoso@acme.com');
+  });
+
+  it('login: kunci lookup dan lockout kanonik', () => {
+    expect(loginSchema.parse({ email: raw, password: 'x' }).email).toBe('budi.santoso@acme.com');
+  });
+
+  it('forgot-password: kanonik', () => {
+    expect(forgotPasswordSchema.parse({ email: raw }).email).toBe('budi.santoso@acme.com');
+  });
+
+  it('email tidak valid tetap ditolak dengan pesan yang sama', () => {
+    const result = loginSchema.safeParse({ email: ' Bukan Email ', password: 'x' });
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]?.message).toBe('Format email tidak valid');
+    expect(result.error?.issues[0]?.path).toEqual(['email']);
+  });
+});
