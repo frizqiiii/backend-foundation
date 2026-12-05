@@ -4,6 +4,12 @@ import { upsertSsoConnectionSchema, ssoCallbackQuerySchema, consumeSsoCodeSchema
 import { sendSuccess } from '../../shared/utils/response';
 import { env } from '../../shared/config/env';
 import { BadRequestError, NotFoundError } from '../../shared/utils/http-error';
+import {
+  readCookie,
+  ssoBindingCookieName,
+  ssoBindingCookieOptions,
+  ssoBindingSetCookieOptions,
+} from './sso-browser-binding';
 
 export class SsoAdminController {
   constructor(private readonly ssoConnectionService: SsoConnectionService) {}
@@ -33,7 +39,15 @@ export class SsoController {
   constructor(private readonly ssoService: SsoService) {}
 
   login = async (req: Request, res: Response): Promise<void> => {
-    const url = await this.ssoService.buildAuthorizationUrl(req.params.tenantSlug);
+    const { url, state, bindingToken } = await this.ssoService.buildAuthorizationUrl(
+      req.params.tenantSlug
+    );
+    // Temuan S1: cookie pengikat browser, diperiksa di `callback`.
+    res.cookie(
+      ssoBindingCookieName(state),
+      bindingToken,
+      ssoBindingSetCookieOptions(env.APP_BASE_URL)
+    );
     res.redirect(url);
   };
 
@@ -50,7 +64,16 @@ export class SsoController {
       throw new BadRequestError('SSO_FRONTEND_CALLBACK_URL belum dikonfigurasi di server ini.');
     }
     const query = ssoCallbackQuerySchema.parse(req.query);
-    const exchangeCode = await this.ssoService.handleCallback(req.params.tenantSlug, query);
+    // Temuan S1: baca cookie pengikat untuk `state` ini lalu hapus (sekali pakai, sama seperti `state`);
+    // `clearCookie` dipasang SEBELUM service dipanggil supaya respons error juga menghapusnya.
+    const cookieName = ssoBindingCookieName(query.state);
+    const bindingToken = readCookie(req.headers.cookie, cookieName);
+    res.clearCookie(cookieName, ssoBindingCookieOptions(env.APP_BASE_URL));
+    const exchangeCode = await this.ssoService.handleCallback(
+      req.params.tenantSlug,
+      query,
+      bindingToken
+    );
 
     const redirectUrl = new URL(env.SSO_FRONTEND_CALLBACK_URL);
     redirectUrl.searchParams.set('code', exchangeCode);

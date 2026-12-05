@@ -41,16 +41,53 @@ perintah seperti Redis sungguhan (model itu dicocokkan dengan hasil di atas); me
 
 ## TERBUKA: butuh keputusan
 
-### S1. Login CSRF: `state` tidak terikat ke browser yang memulai login [dibaca] — dinilai sedang
+### S1. Login CSRF: `state` tidak terikat ke browser — jalur 1 DIPERBAIKI (cookie pengikat), jalur 2 TERBUKA [dijalankan] — dinilai sedang
 
-`state`, `nonce`, dan `code_verifier` disimpan hanya di Redis, tanpa pengikat ke browser pemulai (cookie). Penyerang dapat
-memulai login SSO di browsernya, berhenti sebelum mengantar URL callback, lalu membuat korban membuka URL itu. Server
-menemukan `state` di Redis, menukar kode dengan PKCE yang valid, dan menerbitkan kode tukar; frontend korban menukarnya dan
-korban **masuk sebagai akun penyerang**. PKCE dan `state` di sini tidak menolong karena keduanya menjadi milik penyerang.
-Belum direproduksi karena butuh IdP sungguhan.
-**Mitigasi standar:** saat `/login`, set cookie `HttpOnly; SameSite=Lax; Path=/api/v1/auth/sso; Max-Age=300` berisi nilai acak,
-simpan hash-nya di data `state` di Redis, lalu wajibkan cookie itu cocok di `/callback`. **Trade-off:** callback yang dibuka di
-browser/perangkat lain (mis. pindah dari aplikasi mobile ke browser, webview tertanam) akan ditolak. Perlu keputusanmu.
+Ada DUA jalur. Keduanya [dijalankan] dengan probe di sandbox: `SsoController` + `SsoService` asli, `openid-client` asli
+(discovery, token, verifikasi tanda tangan `id_token` RS256, `nonce`, PKCE), Redis 7 sungguhan, HTTP sungguhan dengan
+cookie jar terpisah per "browser"; yang tiruan hanya IdP (server HTTP kecil di 127.0.0.1, `SSO_ALLOW_PRIVATE_ISSUER=true`)
+dan repository. Belum diuji terhadap IdP sungguhan atau browser sungguhan.
+
+**Jalur 1 (callback dibuka korban).** Penyerang memulai login di browsernya, login di IdP sebagai dirinya, berhenti sebelum
+membuka URL callback `/api/v1/auth/sso/:tenantSlug/callback?code=…&state=…`, lalu membuat korban membukanya. Server menemukan
+`state` di Redis, menukar kode dengan PKCE yang valid, dan menerbitkan kode tukar; frontend korban menukarnya dan korban
+**masuk sebagai akun penyerang**. PKCE dan `state` tidak menolong karena keduanya milik penyerang.
+- Sebelum perbaikan (`main` `26bfb47`): callback di browser korban 302, `consume` 200 dengan token akun penyerang.
+- **Perbaikan (opsi A, `sso-browser-binding.ts`):** `/login` membuat nilai acak 64 byte, menyimpan hash SHA-256-nya di data
+  `state` di Redis (`bindingHash`), dan mengirim nilai mentahnya sebagai cookie `sso_bind_<16 hex sha256(state)>`
+  (`HttpOnly; SameSite=Lax; Path={path APP_BASE_URL}/api/v1/auth/sso; Max-Age=300`, `Secure` kalau `APP_BASE_URL` https).
+  Callback mengambil dan menghapus `state` (sekali pakai, seperti sebelumnya), lalu menolak 401 *"Login SSO ini tidak
+  dimulai dari browser ini"* kalau cookie tidak ada atau hash-nya tidak cocok (perbandingan `timingSafeEqual`), SEBELUM
+  kode IdP ditukar. Cookie dihapus di setiap callback, termasuk yang ditolak.
+- Sesudah perbaikan: jalur 1 = 401; login sah di browser yang sama = 302 lalu `consume` 200; dua login bersamaan di
+  browser yang sama (dua tab, nama cookie per `state`) = keduanya 302; korban yang kebetulan punya cookie dari login lain
+  tetap 401.
+- Unit test: `sso-browser-binding.spec.ts`, `sso.service.spec.ts` (blok S1), `sso.controller.spec.ts` (termasuk header
+  `Set-Cookie`/`Cookie` lewat Express asli dengan supertest). Delapan mutasi manual yang lolos `tsc` (cek dihapus, `state`
+  lama diloloskan, cookie tidak diteruskan, nama cookie konstan, path `/`, `clearCookie` dihapus, `SameSite=Strict`,
+  perbandingan dibalik) semuanya membuat tes gagal.
+
+**Jalur 2 (kode tukar dikirim ke korban) — TERBUKA, diterima.** Penyerang menyelesaikan SELURUH alur di browsernya sendiri
+(cookie pengikat cocok), menangkap redirect `SSO_FRONTEND_CALLBACK_URL?code=X`, lalu membuat korban membuka URL itu dalam
+60 detik (halaman milik penyerang bisa membuat kode baru tepat saat korban membukanya). Frontend korban memanggil
+`POST /auth/sso/consume` dan menerima token akun penyerang. Probe sebelum DAN sesudah perbaikan: `consume` 200 dengan token
+penyerang. Cookie pengikat tidak menolong karena callback memang terjadi di browser penyerang. Menutupnya butuh pengikat
+ke frontend, mis. PKCE antara frontend dan backend (`client_challenge` di `/login`, `client_verifier` wajib di `/consume`;
+perubahan kontrak yang breaking) — belum dipilih (keputusan 4 Des 2026: opsi A saja).
+
+**Trade-off yang diterima.**
+- Callback yang dibuka di browser/perangkat lain dari yang memulai login ditolak (mis. login dimulai di webview aplikasi
+  lalu callback terbuka di browser sistem). Pengguna harus memulai login ulang.
+- Cookie pengikat adalah cookie pertama di aplikasi ini (sebelumnya murni Bearer token). Cookie ini bukan kredensial
+  sesi: tanpa `state` yang cocok di Redis ia tidak berarti apa-apa, path-nya hanya rute SSO, dan umurnya 5 menit.
+- `SameSite=Lax` (bukan `Strict`): callback adalah navigasi GET top-level dari domain IdP, dan `Strict` tidak mengirim cookie
+  pada navigasi lintas-site itu. IdP yang memakai `response_mode=form_post` (POST lintas-site) tidak akan mengirim cookie
+  `Lax`; aplikasi ini meminta `response_mode` bawaan (query), jadi tidak terdampak.
+- `state` yang dibuat sebelum deploy perbaikan (tanpa `bindingHash`) ditolak: login yang sedang berjalan saat deploy (maks.
+  5 menit) harus diulang.
+- Nama cookie tanpa prefix `__Host-` (prefix itu mewajibkan `Path=/` dan `Secure`); subdomain lain di domain yang sama yang
+  bisa menyetel cookie untuk domain induk tetap tidak bisa memalsukan nilai yang cocok dengan hash di Redis, tetapi bisa
+  menimpa/menghapus cookie (gangguan login, bukan pengambilalihan).
 
 ### S2. SSRF lewat `issuerUrl` — DIMITIGASI, sisa: DNS rebinding [dites-tiruan] — dinilai rendah (hanya admin platform)
 

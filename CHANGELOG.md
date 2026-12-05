@@ -113,6 +113,15 @@ untuk rincian teknis dan batasannya, buka dokumen yang disebutkan di tiap baris.
   diubah. Daftar juga tampil sebagai `enum` di OpenAPI.
 
 ### Keamanan
+- **Login CSRF SSO, jalur 1 ditutup** (temuan S1): sebelumnya `state` SSO hanya ada di Redis, jadi URL callback yang dimulai
+  penyerang bisa dibuka di browser korban dan korban masuk sebagai akun penyerang (probe di sandbox dengan `openid-client`
+  asli, Redis sungguhan, dan IdP tiruan: callback 302, `consume` 200 dengan token penyerang). Kini `/login` menyetel cookie
+  pengikat `sso_bind_<hash state>` (`HttpOnly`, `SameSite=Lax`, path hanya rute SSO, 5 menit) yang hash-nya disimpan di
+  `state`; callback tanpa cookie yang cocok ditolak 401 sebelum kode IdP ditukar (probe sesudah: 401; login sah dan dua
+  tab bersamaan tetap jalan). **Perlu tindakan:** callback yang terbuka di browser/perangkat lain dari yang memulai login
+  kini ditolak; login yang sedang berjalan saat deploy harus diulang. **Masih terbuka (jalur 2):** kode tukar
+  `SSO_FRONTEND_CALLBACK_URL?code=…` yang dibuat penyerang di browsernya sendiri masih bisa ditukar oleh frontend korban.
+  Rincian: `docs/sso-security-audit.md` S1.
 - **SSRF lewat `issuerUrl` SSO dimitigasi** (temuan S2): `Issuer.discover(issuerUrl)` melakukan request dari server dan
   `openid-client` lalu mengikuti `token_endpoint`/`jwks_uri` dari dokumen metadata, tanpa guard SSRF (hanya webhook yang
   punya). Kini `issuerUrl` dibatasi 2048 karakter, diperiksa `assertSafeOutboundUrl` saat disimpan dan tepat sebelum
