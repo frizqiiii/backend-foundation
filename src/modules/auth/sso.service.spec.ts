@@ -421,6 +421,98 @@ describe('SsoService', () => {
       expect(authService.issueTokensForUser).toHaveBeenCalledWith(dbUser);
     });
 
+    describe('temuan S3 — penautan otomatis ke akun lokal yang SUDAH ADA', () => {
+      const verifiedLocalUser = {
+        ...dbUser,
+        emailVerifiedAt: new Date('2026-01-02T00:00:00.000Z'),
+      };
+      const idpClaims = (extra: Record<string, unknown>) => ({
+        claims: () => ({ sub: 'sub-pertama', email: 'budi@acme.com', name: 'Budi', ...extra }),
+      });
+
+      beforeEach(() => {
+        mockTake(validStatePayload);
+        ssoIdentityRepository.findByTenantAndSubject.mockResolvedValue(null);
+      });
+
+      async function expectRefused(message: string): Promise<void> {
+        const error = await ssoService
+          .handleCallback('acme', validQuery, binding)
+          .catch((e: unknown) => e);
+        expect(error).toBeInstanceOf(ForbiddenError);
+        expect((error as Error).message).toBe(message);
+        expect(ssoIdentityRepository.create).not.toHaveBeenCalled();
+        expect(userRepository.create).not.toHaveBeenCalled();
+        expect(authService.issueTokensForUser).not.toHaveBeenCalled();
+      }
+
+      it('akun tenant ini, terverifikasi, IdP email_verified=true: DITAUTKAN (bukan user baru)', async () => {
+        mockCallback.mockResolvedValue(idpClaims({ email_verified: true }));
+        userRepository.findByEmail.mockResolvedValue(verifiedLocalUser as never);
+
+        await ssoService.handleCallback('acme', validQuery, binding);
+
+        expect(ssoIdentityRepository.create).toHaveBeenCalledWith({
+          tenantId: tenant.id,
+          subject: 'sub-pertama',
+          userId: dbUser.id,
+        });
+        expect(userRepository.create).not.toHaveBeenCalled();
+        expect(authService.issueTokensForUser).toHaveBeenCalledWith(verifiedLocalUser);
+      });
+
+      it.each([
+        ['klaim tidak ada', {}],
+        ['email_verified=false', { email_verified: false }],
+        ['email_verified berupa string "true" (bukan boolean)', { email_verified: 'true' }],
+      ])('IdP %s: ditolak 403, tidak ditautkan', async (_label, extra) => {
+        mockCallback.mockResolvedValue(idpClaims(extra));
+        userRepository.findByEmail.mockResolvedValue(verifiedLocalUser as never);
+
+        await expectRefused(
+          'Akun dengan email ini sudah ada, tetapi identity provider tidak menyatakan email itu terverifikasi (email_verified) — penautan otomatis ditolak.'
+        );
+      });
+
+      it('akun TANPA tenant (mis. admin platform) ditolak walau email_verified=true', async () => {
+        mockCallback.mockResolvedValue(idpClaims({ email_verified: true }));
+        userRepository.findByEmail.mockResolvedValue({
+          ...verifiedLocalUser,
+          role: 'ADMIN',
+          tenantId: null,
+        } as never);
+
+        await expectRefused('Email ini milik akun tanpa tenant — SSO tenant tidak menautkannya.');
+      });
+
+      it('akun lokal yang BELUM terverifikasi (bisa didaftarkan orang lain) ditolak walau email_verified=true', async () => {
+        mockCallback.mockResolvedValue(idpClaims({ email_verified: true }));
+        userRepository.findByEmail.mockResolvedValue({
+          ...verifiedLocalUser,
+          emailVerifiedAt: null,
+        } as never);
+
+        await expectRefused(
+          'Akun dengan email ini sudah ada tetapi emailnya belum diverifikasi — SSO tidak menautkannya. Lakukan reset password lalu verifikasi email akun itu, atau hubungi admin.'
+        );
+      });
+
+      it('user BARU (JIT) tetap dibuat walau IdP tidak mengirim email_verified', async () => {
+        mockCallback.mockResolvedValue(idpClaims({}));
+        userRepository.findByEmail.mockResolvedValue(null);
+        userRepository.create.mockResolvedValue(dbUser as never);
+
+        await ssoService.handleCallback('acme', validQuery, binding);
+
+        expect(userRepository.create).toHaveBeenCalledTimes(1);
+        expect(ssoIdentityRepository.create).toHaveBeenCalledWith({
+          tenantId: tenant.id,
+          subject: 'sub-pertama',
+          userId: dbUser.id,
+        });
+      });
+    });
+
     describe('temuan S1 — login CSRF: callback harus dibuka di browser yang memulai login', () => {
       const pesanS1 =
         'Login SSO ini tidak dimulai dari browser ini — silakan mulai login ulang dari aplikasi.';

@@ -111,12 +111,46 @@ antara keduanya tidak tertutup penuh. Menutupnya butuh koneksi yang dikunci ke I
 `custom.setHttpOptionsDefaults({ lookup })`); belum dikerjakan. Setiap login kini menambah hingga 4 lookup DNS. Pengujian
 memakai guard tiruan (perilaku guard sendiri diuji di `ssrf-guard.spec.ts`); belum diuji terhadap IdP sungguhan.
 
-### S3. Klaim `email_verified` tidak diperiksa; auto-link berdasarkan email [dibaca] — dinilai rendah sampai sedang
+### S3. Penautan otomatis ke akun lokal yang sudah ada — DIPERBAIKI [dijalankan] — dinilai sedang
 
-Login pertama menautkan identitas SSO ke akun lokal yang emailnya sama. Domain dicek (`@allowedEmailDomain`), tetapi
-`email_verified` tidak. IdP yang membiarkan pengguna mengklaim email sembarang di domainnya (pola "nOAuth" pada Azure AD
-multi-tenant) bisa dipakai untuk mengambil alih akun lokal yang sudah ada. Tergantung jenis IdP yang dipakai tiap tenant.
-Mewajibkan `email_verified === true` bisa mematahkan IdP yang tidak mengirim klaim itu (Azure AD).
+Login SSO PERTAMA (belum ada `SsoIdentity` untuk `(tenantId, sub)`) mencari user lokal lewat email dari IdP dan
+menautkannya. Syarat lama hanya "bukan milik tenant LAIN" (`user.tenantId && user.tenantId !== tenantId`). Probe di
+sandbox (`SsoService`/`SsoController` asli, `openid-client` asli, Redis 7 sungguhan, IdP tiruan yang menandatangani
+`id_token` dengan klaim yang diatur, repository tiruan) di `main` `3dc1f35` — keempat kasus di bawah = 200 dan DITAUTKAN:
+
+1. **`email_verified` tidak diperiksa** (pola "nOAuth"): IdP tanpa klaim itu, atau dengan `email_verified=false`, tetap
+   menautkan ke akun lokal terverifikasi yang emailnya sama.
+2. **Akun TANPA tenant ikut tertaut** (temuan baru): `tenantId = null` lolos syarat lama. Itu mencakup admin platform
+   (ADMIN, tanpa tenant) dan user yang register tanpa `X-Tenant-ID`. Probe: akun ADMIN tanpa tenant yang emailnya ada di
+   domain yang diizinkan tenant → token `ADMIN, tenant=null` diterbitkan lewat IdP milik tenant. Syarat nyata: email akun
+   itu harus berada di `allowedEmailDomain` tenant tersebut (data seed `platform@example.com` tidak cocok dengan domain
+   tenant seed).
+3. **Pembajakan pra-akun** (temuan baru): penyerang lebih dulu register email korban dengan password (akun belum
+   terverifikasi, belum bisa login). Login SSO korban menautkan akun itu; begitu email akun terverifikasi, password
+   penyerang ikut berlaku.
+
+**Perbaikan (`findOrProvisionUser`).** Penautan otomatis ke akun yang sudah ada hanya kalau SEMUA terpenuhi, selain itu
+403 dengan pesan yang menyebut alasannya: akun milik tenant koneksi ini (`null` ditolak dengan pesan terpisah);
+`email_verified === true` (boolean; klaim yang tidak ada, `false`, atau string `"true"` ditolak); `emailVerifiedAt` akun
+lokal terisi. Tidak berubah: user BARU (JIT) tetap dibuat tanpa syarat `email_verified` (tidak ada akun yang diambil
+alih), dan login berikutnya lewat `sub` yang sudah tertaut tidak memeriksa email lagi.
+
+**Bukti sesudah [dijalankan].** Probe yang sama: kasus 1 (tanpa klaim dan `false`), 2, dan 3 = 403 tanpa tautan; akun
+terverifikasi + `email_verified=true` = 200 dan tertaut; user baru tanpa klaim = 200; `sub` yang sudah tertaut = 200.
+Unit test: `sso.service.spec.ts` blok S3. Mutasi manual yang lolos `tsc`: enam dari tujuh membuat tes gagal (cek tanpa
+tenant, cek `email_verified`, cek `emailVerifiedAt`, `Boolean(email_verified)` alih-alih `=== true`, klaim dianggap selalu
+terverifikasi, syarat ikut diterapkan ke user baru). Yang bertahan — mengembalikan syarat lama
+`user.tenantId && user.tenantId !== tenantId` — ekuivalen: kasus `null` sudah ditolak oleh cek sebelumnya, dan Prisma
+mengembalikan `null`, bukan `undefined`/string kosong.
+
+**Trade-off yang diterima.** IdP yang tidak mengirim `email_verified` (mis. Microsoft Entra ID/Azure AD tanpa klaim
+opsional) tidak bisa lagi menautkan otomatis ke akun lokal yang sudah ada; user baru tetap bisa. Pemilik akun lokal yang
+belum terverifikasi harus reset password lalu verifikasi email dulu. Alternatif yang belum dipilih: flag per koneksi
+(`requireEmailVerified`, butuh migration) atau penautan manual oleh admin.
+
+**Terbuka di luar SSO [dibaca].** `OAuthService.findOrCreateUser` (Google/GitHub) memakai pola penautan yang sama tanpa
+memeriksa `emailVerifiedAt` akun lokal (kasus 3) maupun tenant akun. Login Google memeriksa token, tetapi tidak
+`email_verified` dari payload. Belum diukur; kandidat item terpisah.
 
 ### S4. Email peka huruf besar/kecil di seluruh aplikasi [dibaca] — dinilai rendah
 
@@ -127,7 +161,8 @@ akun `budi@acme.com`, sehingga akun ganda bisa terbentuk. Bukan spesifik SSO.
 
 - Login SSO tidak meminta MFA lokal (IdP bertanggung jawab atas faktor keduanya): keputusan wajar, tetapi perlu diketahui.
 - `error_description` dari IdP diteruskan apa adanya ke pesan error (JSON, bukan HTML): risiko rendah.
-- `emailVerifiedAt` diisi otomatis untuk user hasil provisioning tanpa memeriksa `email_verified` (lihat S3).
+- `emailVerifiedAt` diisi otomatis untuk user BARU hasil provisioning tanpa memeriksa `email_verified` (tidak diubah
+  di S3: tidak ada akun lama yang bisa diambil alih lewat jalur ini).
 
 ## Yang TIDAK diaudit
 
