@@ -1,5 +1,6 @@
 import type { PrismaClient, Prisma, User } from '@prisma/client';
 import { getTenantContext } from '../../shared/tenant/tenant-context';
+import { normalizeEmail } from '../../shared/utils/email';
 
 /**
  * Klien Prisma yang berlaku di dalam SATU transaksi — lihat komentar
@@ -39,7 +40,8 @@ export class UserRepository {
    * mengirim header `X-Tenant-ID` saat login.
    */
   async findByEmail(email: string): Promise<User | null> {
-    return this.prisma.user.findFirst({ where: { email, deletedAt: null } });
+    // Temuan S4: dinormalisasi di sini juga, supaya jalur OAuth/SSO yang tidak lewat DTO ikut seragam.
+    return this.prisma.user.findFirst({ where: { email: normalizeEmail(email), deletedAt: null } });
   }
 
   /**
@@ -113,7 +115,10 @@ export class UserRepository {
     emailVerifiedAt?: Date;
   }): Promise<User> {
     const { tenantId } = getTenantContext();
-    return this.prisma.user.create({ data: { ...data, tenantId } });
+    // Temuan S4: bentuk kanonik ditegakkan juga oleh CHECK `users_email_normalized` di database.
+    return this.prisma.user.create({
+      data: { ...data, email: normalizeEmail(data.email), tenantId },
+    });
   }
 
   /**

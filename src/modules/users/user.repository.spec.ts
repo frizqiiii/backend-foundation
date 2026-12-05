@@ -119,6 +119,32 @@ describe('UserRepository', () => {
     });
   });
 
+  describe('temuan S4 — email dinormalisasi di repository (jalur OAuth/SSO tidak lewat DTO)', () => {
+    it('findByEmail mencari bentuk kanonik', async () => {
+      const prisma = createMockPrisma();
+      (prisma.user.findFirst as jest.Mock).mockResolvedValue(null);
+      const repository = new UserRepository(prisma);
+
+      await repository.findByEmail('  Budi@Acme.COM ');
+
+      expect(prisma.user.findFirst).toHaveBeenCalledWith({
+        where: { email: 'budi@acme.com', deletedAt: null },
+      });
+    });
+
+    it('create menyimpan bentuk kanonik', async () => {
+      const prisma = createMockPrisma();
+      (prisma.user.create as jest.Mock).mockResolvedValue({});
+      const repository = new UserRepository(prisma);
+
+      await repository.create({ email: ' Budi@Acme.COM', name: 'B', password: null });
+
+      expect(prisma.user.create).toHaveBeenCalledWith({
+        data: { email: 'budi@acme.com', name: 'B', password: null, tenantId: null },
+      });
+    });
+  });
+
   describe('update', () => {
     it('TANPA tx: memakai this.prisma langsung', async () => {
       const prisma = createMockPrisma();

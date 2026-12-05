@@ -24,9 +24,15 @@ export const passwordPolicySchema = z
   .refine((value) => /[A-Z]/.test(value), 'Password harus mengandung huruf besar')
   .refine((value) => /[0-9]/.test(value), 'Password harus mengandung angka');
 
+/**
+ * Temuan S4 — email dinormalisasi (`trim` + huruf kecil) SEBELUM divalidasi dan sebelum dipakai sebagai kunci
+ * lookup maupun kunci lockout login. Sama dengan `normalizeEmail` (`shared/utils/email.ts`).
+ */
+const emailSchema = z.string().trim().toLowerCase().email('Format email tidak valid');
+
 export const registerSchema = z.object({
   name: z.string().min(2, 'Nama minimal 2 karakter'),
-  email: z.string().email('Format email tidak valid'),
+  email: emailSchema,
   password: passwordPolicySchema,
 });
 
@@ -38,7 +44,7 @@ export type RegisterDto = z.infer<typeof registerSchema>;
  * (praktik keamanan umum), cukup pastikan field terisi.
  */
 export const loginSchema = z.object({
-  email: z.string().email('Format email tidak valid'),
+  email: emailSchema,
   password: z.string().min(1, 'Password wajib diisi'),
 });
 
@@ -63,7 +69,7 @@ export const verifyEmailSchema = z.object({
 export type VerifyEmailDto = z.infer<typeof verifyEmailSchema>;
 
 export const forgotPasswordSchema = z.object({
-  email: z.string().email('Format email tidak valid'),
+  email: emailSchema,
 });
 
 export type ForgotPasswordDto = z.infer<typeof forgotPasswordSchema>;

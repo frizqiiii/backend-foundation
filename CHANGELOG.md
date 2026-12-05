@@ -113,6 +113,12 @@ untuk rincian teknis dan batasannya, buka dokumen yang disebutkan di tiap baris.
   diubah. Daftar juga tampil sebagai `enum` di OpenAPI.
 
 ### Keamanan
+- **Email dinormalisasi di seluruh aplikasi** (temuan S4): `users.email` unik secara peka huruf besar/kecil tanpa
+  normalisasi, sehingga `Budi@acme.com` dan `budi@acme.com` bisa menjadi dua akun dan login dengan ejaan huruf lain tidak
+  menemukan akun. Kini DTO auth dan `UserRepository` menyimpan/mencari bentuk kanonik (`trim` + huruf ASCII dikecilkan),
+  dan migration `20261205000000_users_email_normalized` menyamakan data lama serta memasang CHECK
+  `users_email_normalized`. **Perlu tindakan:** migration sengaja GAGAL kalau ada akun yang hanya berbeda huruf/spasi;
+  selesaikan duplikatnya secara manual dulu (kueri dan langkahnya di `docs/sso-security-audit.md` S4).
 - **Penautan otomatis SSO ke akun lokal yang sudah ada diperketat** (temuan S3): login SSO pertama menautkan akun lokal
   lewat email hanya dengan syarat "bukan milik tenant lain". Probe di sandbox (IdP tiruan, `openid-client` asli, Redis
   sungguhan) menautkan dan menerbitkan token pada empat kasus: IdP tanpa `email_verified`, `email_verified=false`, akun

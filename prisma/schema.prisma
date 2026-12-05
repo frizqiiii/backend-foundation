@@ -125,6 +125,7 @@ enum OAuthProvider {
 
 model User {
   id              String    @id @default(uuid())
+  // Bentuk kanonik (trim + huruf ASCII kecil, `normalizeEmail`); ditegakkan CHECK `users_email_normalized`.
   email           String    @unique
   // Nullable — akun yang HANYA login lewat OAuth (Google/GitHub)
   // tidak pernah membuat password sama sekali. Login via password
