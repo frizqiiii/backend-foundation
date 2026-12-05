@@ -113,6 +113,8 @@ export const EN_MESSAGES: Readonly<Record<string, string>> = {
   'Konfigurasi SSO tenant berhasil diambil': 'Tenant SSO configuration retrieved successfully',
   'Konfigurasi SSO tenant berhasil disimpan': 'Tenant SSO configuration saved successfully',
   'Login SSO berhasil': 'SSO login successful',
+  'Login SSO ini tidak dimulai dari browser ini — silakan mulai login ulang dari aplikasi.':
+    'This SSO login was not started from this browser — please start the login again from the app.',
   'SSO_FRONTEND_CALLBACK_URL belum dikonfigurasi di server ini.':
     'SSO_FRONTEND_CALLBACK_URL is not configured on this server.',
   'Tenant ini belum punya konfigurasi SSO': 'This tenant has no SSO configuration yet',

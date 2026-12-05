@@ -18,8 +18,9 @@ import {
 import { runWithTenantContext } from '../../shared/tenant/tenant-context';
 import type { UpsertSsoConnectionDto } from './sso.dto';
 import { assertSafeSsoIssuerUrl, assertSafeSsoMetadata } from './sso-issuer-guard';
+import { SSO_STATE_TTL_SECONDS, createSsoBinding, ssoBindingMatches } from './sso-browser-binding';
 
-const STATE_TTL_SECONDS = 300; // 5 menit — cukup untuk user menyelesaikan login di IdP.
+const STATE_TTL_SECONDS = SSO_STATE_TTL_SECONDS; // 5 menit — cukup untuk user menyelesaikan login di IdP.
 // Kode tukar sekali-pakai antara callback (backend) -> frontend -> /consume.
 // Sengaja PENDEK (bukan 300 detik seperti state) — frontend seharusnya
 // langsung menukarnya begitu redirect diterima, ini bukan window untuk
@@ -139,7 +140,13 @@ export class SsoService {
     private readonly authService: AuthService
   ) {}
 
-  async buildAuthorizationUrl(tenantSlug: string): Promise<string> {
+  /**
+   * `bindingToken` WAJIB dikirim Controller sebagai cookie pengikat (temuan S1, lihat
+   * `sso-browser-binding.ts`); hanya hash-nya yang disimpan di Redis.
+   */
+  async buildAuthorizationUrl(
+    tenantSlug: string
+  ): Promise<{ url: string; state: string; bindingToken: string }> {
     const redis = this.requireRedis();
     const { tenant, connection } = await this.getActiveConnectionOrThrow(tenantSlug);
     const redirectUri = this.buildRedirectUri(tenantSlug);
@@ -149,31 +156,37 @@ export class SsoService {
     const nonce = generators.nonce();
     const codeVerifier = generators.codeVerifier();
     const codeChallenge = generators.codeChallenge(codeVerifier);
+    const binding = createSsoBinding();
 
     await redis.set(
       `sso:state:${state}`,
-      JSON.stringify({ tenantId: tenant.id, nonce, codeVerifier }),
+      JSON.stringify({ tenantId: tenant.id, nonce, codeVerifier, bindingHash: binding.hash }),
       'EX',
       STATE_TTL_SECONDS
     );
 
-    return client.authorizationUrl({
+    const url = client.authorizationUrl({
       scope: 'openid email profile',
       state,
       nonce,
       code_challenge: codeChallenge,
       code_challenge_method: 'S256',
     });
+    return { url, state, bindingToken: binding.token };
   }
 
   /**
    * Menangani redirect kembali dari IdP. Mengembalikan KODE TUKAR
    * sekali-pakai (string acak, BUKAN token) yang harus ditempelkan
    * Controller ke redirect `SSO_FRONTEND_CALLBACK_URL?code=...`.
+   *
+   * `bindingToken` = nilai cookie pengikat dari browser yang membuka callback (temuan S1); harus cocok
+   * dengan hash yang disimpan saat `/login`, kalau tidak callback ditolak SEBELUM kode IdP ditukar.
    */
   async handleCallback(
     tenantSlug: string,
-    query: { code?: string; state: string; error?: string; error_description?: string }
+    query: { code?: string; state: string; error?: string; error_description?: string },
+    bindingToken?: string
   ): Promise<string> {
     const redis = this.requireRedis();
 
@@ -200,7 +213,17 @@ export class SsoService {
       tenantId: string;
       nonce: string;
       codeVerifier: string;
+      bindingHash?: string;
     };
+
+    // Temuan S1 (login CSRF): callback harus dibuka di browser yang memulai login. `state` sudah dihapus di
+    // atas, jadi `state` milik penyerang tidak bisa dicoba ulang. `state` tanpa `bindingHash` (dibuat sebelum
+    // perbaikan ini) juga ditolak: fail-closed, dampaknya hanya login yang sedang berjalan saat deploy.
+    if (!ssoBindingMatches(bindingToken, stateData.bindingHash)) {
+      throw new UnauthorizedError(
+        'Login SSO ini tidak dimulai dari browser ini — silakan mulai login ulang dari aplikasi.'
+      );
+    }
 
     const { connection } = await this.getActiveConnectionOrThrow(tenantSlug);
     // State ini HARUS untuk tenant yang SAMA seperti di path callback

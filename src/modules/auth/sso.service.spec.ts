@@ -7,6 +7,7 @@ import type { AuthService } from './auth.service';
 import { redisClient } from '../../shared/config/redis';
 import { encryptionService } from '../../shared/security/encryption.service';
 import { assertSafeSsoIssuerUrl, assertSafeSsoMetadata } from './sso-issuer-guard';
+import { hashSecureToken } from '../../shared/utils/secure-token';
 import {
   BadRequestError,
   UnauthorizedError,
@@ -182,18 +183,22 @@ describe('SsoService', () => {
       await expect(ssoService.buildAuthorizationUrl('acme')).rejects.toThrow(BadRequestError);
     });
 
-    it('menyimpan state+nonce+codeVerifier ke Redis dengan TTL, lalu mengembalikan authorization URL dari client OIDC', async () => {
+    it('menyimpan state+nonce+codeVerifier+hash pengikat ke Redis dengan TTL, lalu mengembalikan authorization URL, state, dan nilai pengikat mentah', async () => {
       mockAuthorizationUrl.mockReturnValue('https://idp.example.com/authorize?...');
 
-      const url = await ssoService.buildAuthorizationUrl('acme');
+      const result = await ssoService.buildAuthorizationUrl('acme');
 
-      expect(url).toBe('https://idp.example.com/authorize?...');
+      expect(result.url).toBe('https://idp.example.com/authorize?...');
+      expect(result.state).toBe('mock-state');
+      // Temuan S1: nilai mentah untuk cookie (64 byte base64url), hanya HASH-nya yang masuk Redis.
+      expect(result.bindingToken).toMatch(/^[A-Za-z0-9_-]{86}$/);
       expect(mockedRedis.set).toHaveBeenCalledWith(
         'sso:state:mock-state',
         JSON.stringify({
           tenantId: tenant.id,
           nonce: 'mock-nonce',
           codeVerifier: 'mock-code-verifier',
+          bindingHash: hashSecureToken(result.bindingToken),
         }),
         'EX',
         300
@@ -257,10 +262,13 @@ describe('SsoService', () => {
   // ---------------------------------------------------------------
   describe('handleCallback', () => {
     const validQuery = { code: 'idp-auth-code', state: 'mock-state' };
+    // Temuan S1: nilai cookie pengikat dari browser yang memulai login; Redis hanya menyimpan hash-nya.
+    const binding = 'nilai-cookie-pengikat-browser-pemulai';
     const validStatePayload = JSON.stringify({
       tenantId: tenant.id,
       nonce: 'mock-nonce',
       codeVerifier: 'mock-code-verifier',
+      bindingHash: hashSecureToken(binding),
     });
 
     it('menolak kalau IdP mengirim parameter error (mis. user membatalkan consent)', async () => {
@@ -283,7 +291,7 @@ describe('SsoService', () => {
 
     it('menolak kalau state tidak ditemukan di Redis (kedaluwarsa/sudah dipakai/palsu)', async () => {
       mockTake(null);
-      await expect(ssoService.handleCallback('acme', validQuery)).rejects.toThrow(
+      await expect(ssoService.handleCallback('acme', validQuery, binding)).rejects.toThrow(
         UnauthorizedError
       );
     });
@@ -297,7 +305,7 @@ describe('SsoService', () => {
       userRepository.findByEmail.mockResolvedValue(null);
       userRepository.create.mockResolvedValue(dbUser as never);
 
-      await ssoService.handleCallback('acme', validQuery);
+      await ssoService.handleCallback('acme', validQuery, binding);
 
       expect(mockTakeChain.get).toHaveBeenCalledWith('sso:state:mock-state');
       expect(mockTakeChain.del).toHaveBeenCalledWith('sso:state:mock-state');
@@ -308,9 +316,16 @@ describe('SsoService', () => {
     });
 
     it('menolak kalau state ditemukan tapi tenantId-nya BEDA dari tenant di path callback (mencegah state tenant A dipakai di callback tenant B)', async () => {
-      mockTake(JSON.stringify({ tenantId: 'tenant-LAIN', nonce: 'n', codeVerifier: 'v' }));
-      await expect(ssoService.handleCallback('acme', validQuery)).rejects.toThrow(
-        UnauthorizedError
+      mockTake(
+        JSON.stringify({
+          tenantId: 'tenant-LAIN',
+          nonce: 'n',
+          codeVerifier: 'v',
+          bindingHash: hashSecureToken(binding),
+        })
+      );
+      await expect(ssoService.handleCallback('acme', validQuery, binding)).rejects.toThrow(
+        'State tidak cocok dengan tenant pada URL callback ini.'
       );
     });
 
@@ -320,7 +335,9 @@ describe('SsoService', () => {
         claims: () => ({ sub: 'sub-1', email: 'orang-luar@gmail.com', name: 'Orang Luar' }),
       });
 
-      await expect(ssoService.handleCallback('acme', validQuery)).rejects.toThrow(ForbiddenError);
+      await expect(ssoService.handleCallback('acme', validQuery, binding)).rejects.toThrow(
+        ForbiddenError
+      );
       expect(userRepository.create).not.toHaveBeenCalled();
     });
 
@@ -335,7 +352,9 @@ describe('SsoService', () => {
         tenantId: 'tenant-LAIN-SEKALI-LAGI',
       } as never);
 
-      await expect(ssoService.handleCallback('acme', validQuery)).rejects.toThrow(ForbiddenError);
+      await expect(ssoService.handleCallback('acme', validQuery, binding)).rejects.toThrow(
+        ForbiddenError
+      );
       expect(ssoIdentityRepository.create).not.toHaveBeenCalled();
     });
 
@@ -348,7 +367,7 @@ describe('SsoService', () => {
       userRepository.findByEmail.mockResolvedValue(null);
       userRepository.create.mockResolvedValue(dbUser as never);
 
-      const exchangeCode = await ssoService.handleCallback('acme', validQuery);
+      const exchangeCode = await ssoService.handleCallback('acme', validQuery, binding);
 
       expect(userRepository.create).toHaveBeenCalledWith({
         email: 'budi@acme.com',
@@ -395,11 +414,66 @@ describe('SsoService', () => {
       } as never);
       userRepository.findById.mockResolvedValue(dbUser as never);
 
-      await ssoService.handleCallback('acme', validQuery);
+      await ssoService.handleCallback('acme', validQuery, binding);
 
       expect(userRepository.create).not.toHaveBeenCalled();
       expect(ssoIdentityRepository.create).not.toHaveBeenCalled();
       expect(authService.issueTokensForUser).toHaveBeenCalledWith(dbUser);
+    });
+
+    describe('temuan S1 — login CSRF: callback harus dibuka di browser yang memulai login', () => {
+      const pesanS1 =
+        'Login SSO ini tidak dimulai dari browser ini — silakan mulai login ulang dari aplikasi.';
+
+      it.each([
+        ['tanpa cookie pengikat (browser korban)', undefined],
+        ['cookie pengikat kosong', ''],
+        ['cookie pengikat milik login lain', 'nilai-cookie-login-lain'],
+      ])(
+        '%s: ditolak 401 SEBELUM kode IdP ditukar, state tetap terhapus',
+        async (_label, cookieValue) => {
+          mockTake(validStatePayload);
+
+          await expect(
+            ssoService.handleCallback('acme', validQuery, cookieValue as string | undefined)
+          ).rejects.toThrow(pesanS1);
+
+          expect(mockTakeChain.del).toHaveBeenCalledWith('sso:state:mock-state');
+          expect(MockedIssuer.discover).not.toHaveBeenCalled();
+          expect(mockCallback).not.toHaveBeenCalled();
+          expect(authService.issueTokensForUser).not.toHaveBeenCalled();
+          expect(mockedRedis.set).not.toHaveBeenCalled();
+        }
+      );
+
+      it('state lama tanpa bindingHash (dibuat sebelum perbaikan) ditolak walau cookie dikirim: fail-closed', async () => {
+        mockTake(JSON.stringify({ tenantId: tenant.id, nonce: 'mock-nonce', codeVerifier: 'v' }));
+
+        await expect(ssoService.handleCallback('acme', validQuery, binding)).rejects.toThrow(
+          pesanS1
+        );
+        expect(mockCallback).not.toHaveBeenCalled();
+      });
+
+      it('cookie pengikat yang cocok: kode IdP ditukar dengan nonce dan code_verifier dari state', async () => {
+        mockTake(validStatePayload);
+        mockCallback.mockResolvedValue({
+          claims: () => ({ sub: 'sub-lama', email: 'budi@acme.com', name: 'Budi' }),
+        });
+        ssoIdentityRepository.findByTenantAndSubject.mockResolvedValue({
+          userId: dbUser.id,
+        } as never);
+        userRepository.findById.mockResolvedValue(dbUser as never);
+
+        await expect(ssoService.handleCallback('acme', validQuery, binding)).resolves.toEqual(
+          expect.any(String)
+        );
+        expect(mockCallback).toHaveBeenCalledWith(
+          'http://localhost:3000/api/v1/auth/sso/acme/callback',
+          { code: 'idp-auth-code', state: 'mock-state' },
+          { state: 'mock-state', nonce: 'mock-nonce', code_verifier: 'mock-code-verifier' }
+        );
+      });
     });
   });
 
