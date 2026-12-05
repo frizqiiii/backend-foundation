@@ -113,6 +113,12 @@ untuk rincian teknis dan batasannya, buka dokumen yang disebutkan di tiap baris.
   diubah. Daftar juga tampil sebagai `enum` di OpenAPI.
 
 ### Keamanan
+- **Login Google/GitHub hanya memakai email terverifikasi dan tidak lagi menautkan akun lokal yang belum terverifikasi**
+  (temuan S3b): login Google tidak memeriksa `email_verified`, login GitHub memakai email profil publik tanpa status
+  verifikasi, dan akun lokal yang belum terverifikasi (bisa didaftarkan penyerang dengan email korban) ikut ditautkan.
+  Kini Google wajib `email_verified === true` (401), GitHub selalu memakai `GET /user/emails` dan hanya entri
+  terverifikasi (401 kalau tidak ada atau endpoint gagal), dan akun lokal belum terverifikasi ditolak 403. **Perlu
+  tindakan:** alur OAuth GitHub di frontend harus meminta scope `user:email`. Rincian di `docs/sso-security-audit.md` S3b.
 - **Email dinormalisasi di seluruh aplikasi** (temuan S4): `users.email` unik secara peka huruf besar/kecil tanpa
   normalisasi, sehingga `Budi@acme.com` dan `budi@acme.com` bisa menjadi dua akun dan login dengan ejaan huruf lain tidak
   menemukan akun. Kini DTO auth dan `UserRepository` menyimpan/mencari bentuk kanonik (`trim` + huruf ASCII dikecilkan),

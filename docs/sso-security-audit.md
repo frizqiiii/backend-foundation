@@ -148,9 +148,45 @@ opsional) tidak bisa lagi menautkan otomatis ke akun lokal yang sudah ada; user 
 belum terverifikasi harus reset password lalu verifikasi email dulu. Alternatif yang belum dipilih: flag per koneksi
 (`requireEmailVerified`, butuh migration) atau penautan manual oleh admin.
 
-**Terbuka di luar SSO [dibaca].** `OAuthService.findOrCreateUser` (Google/GitHub) memakai pola penautan yang sama tanpa
-memeriksa `emailVerifiedAt` akun lokal (kasus 3) maupun tenant akun. Login Google memeriksa token, tetapi tidak
-`email_verified` dari payload. Belum diukur; kandidat item terpisah.
+**Di luar SSO:** pola penautan yang sama di login Google/GitHub ditangani di S3b.
+
+### S3b. Penautan otomatis di login Google/GitHub — DIPERBAIKI [dites-tiruan] — dinilai sedang
+
+`OAuthService.findOrCreateUser` menautkan provider ke akun lokal mana pun yang emailnya sama, dan membuat akun baru dengan
+`emailVerifiedAt` langsung terisi. Tiga celah [dibaca]:
+
+1. **Google tanpa `email_verified`.** Payload ID token tidak diperiksa `email_verified`. Akun Google boleh memakai alamat
+   non-Gmail; tanpa klaim itu, kepemilikan alamat belum dibuktikan Google.
+2. **GitHub memakai email profil publik tanpa status verifikasi.** Field `email` di `GET /user` tidak membawa flag
+   `verified`; hanya `GET /user/emails` yang membawanya, dan endpoint itu dulu hanya dipanggil kalau email profil kosong.
+   (GitHub sendiri hanya mengizinkan email terverifikasi sebagai email publik, tetapi itu kebijakan antarmuka GitHub,
+   bukan jaminan API yang bisa diperiksa backend.)
+3. **Akun lokal yang belum terverifikasi ikut ditautkan (pre-hijacking).** Penyerang mendaftar dengan email korban dan
+   password miliknya; akun itu belum terverifikasi. Korban login dengan Google → akun penyerang ditautkan dan dipakai
+   korban. Penyerang belum bisa login password selama email belum terverifikasi, tetapi email verifikasi pendaftaran
+   terkirim ke kotak masuk korban — sekali korban mengekliknya, penyerang masuk dengan password-nya ke akun yang sedang
+   dipakai korban.
+
+Perbaikan:
+- Google: `payload.email_verified === true` wajib (bukan sekadar truthy) → selain itu 401, tanpa lookup/buat/tautkan.
+- GitHub: `GET /user/emails` selalu dipanggil; hanya entri `verified: true` yang dipakai. Email profil publik didahulukan
+  kalau terverifikasi (perilaku lama), kalau tidak email utama yang terverifikasi. `/user/emails` gagal → 401.
+- Akun lokal yang emailnya belum terverifikasi → 403 dan tidak ditautkan (sama dengan S3).
+- Tenant akun TIDAK diperiksa, beda dengan S3: Google/GitHub bukan IdP yang dikendalikan tenant, jadi tidak bisa
+  memalsukan email milik tenant lain.
+
+Bukti [dites-tiruan]: unit test `oauth.service.spec.ts` (blok penautan Google dan email terverifikasi GitHub, 21 test
+total). Delapan mutasi manual yang lolos `tsc` semuanya membuat tes gagal (tanpa cek Google, cek truthy, tanpa cek akun lokal, email
+publik tak terverifikasi dipakai, tanpa filter `verified`, kegagalan `/user/emails` diabaikan, sembarang email
+terverifikasi alih-alih yang utama, urutan publik/utama dibalik). Probe runtime tidak dijalankan: butuh ID token Google
+dan kode GitHub sungguhan.
+
+**Trade-off yang diterima.**
+- Login GitHub kini **butuh scope `user:email`** di alur OAuth frontend; tanpa scope itu login GitHub ditolak, walau
+  email profil publik ada.
+- Akun Google/GitHub yang SUDAH tertaut sebelum perbaikan tidak diperiksa ulang (langkah 1 tidak berubah).
+- Pemilik akun lokal yang belum terverifikasi hanya bisa lewat tautan verifikasi di email pendaftaran atau admin:
+  tidak ada endpoint kirim ulang verifikasi, dan reset password tidak mengisi `emailVerifiedAt`.
 
 ### S4. Email peka huruf besar/kecil di seluruh aplikasi — DIPERBAIKI [dijalankan] — dinilai rendah
 
