@@ -4,7 +4,7 @@ import type { AuthRepository } from './auth.repository';
 import type { AuthService } from './auth.service';
 import type { AuthResponseDto } from './auth.dto';
 import { env } from '../../shared/config/env';
-import { BadRequestError, UnauthorizedError } from '../../shared/utils/http-error';
+import { BadRequestError, ForbiddenError, UnauthorizedError } from '../../shared/utils/http-error';
 import type { OAuthProviderName } from '../../shared/types/oauth-provider';
 import type { RoleName } from '../../shared/types/role';
 
@@ -99,6 +99,15 @@ export class OAuthService {
       throw new UnauthorizedError('Token Google tidak valid');
     }
 
+    // Akun Google bisa memakai alamat non-Gmail yang belum dibuktikan pemiliknya; klaim `email_verified`
+    // satu-satunya tanda Google sudah memverifikasinya. Tanpa itu email tidak boleh dipakai untuk menautkan
+    // akun maupun membuat akun dengan `emailVerifiedAt` terisi.
+    if (payload.email_verified !== true) {
+      throw new UnauthorizedError(
+        'Email akun Google ini belum diverifikasi oleh Google — tidak bisa dipakai untuk login.'
+      );
+    }
+
     const user = await this.findOrCreateUser('GOOGLE', {
       providerAccountId: payload.sub,
       email: payload.email,
@@ -154,19 +163,23 @@ export class OAuthService {
 
     const githubUser = (await userResponse.json()) as GithubUserResponse;
 
-    let email = githubUser.email;
-    if (!email) {
-      // Banyak user GitHub menyembunyikan email utama dari profil
-      // publik — perlu endpoint terpisah (butuh scope `user:email`)
-      // untuk tetap mendapatkannya.
-      const emailsResponse = await fetch('https://api.github.com/user/emails', {
-        headers: { Authorization: `Bearer ${accessToken}`, 'User-Agent': 'backend-foundation-app' },
-      });
-      if (emailsResponse.ok) {
-        const emails = (await emailsResponse.json()) as GithubEmailEntry[];
-        email = emails.find((e) => e.primary && e.verified)?.email ?? null;
-      }
+    // Status verifikasi HANYA tersedia di /user/emails (field `email` di /user tidak membawa flag
+    // `verified`), jadi endpoint itu selalu dipanggil. Butuh scope `user:email` di alur OAuth frontend.
+    const emailsResponse = await fetch('https://api.github.com/user/emails', {
+      headers: { Authorization: `Bearer ${accessToken}`, 'User-Agent': 'backend-foundation-app' },
+    });
+    if (!emailsResponse.ok) {
+      throw new UnauthorizedError(
+        'Gagal membaca daftar email GitHub — pastikan login GitHub meminta scope user:email.'
+      );
     }
+    const emails = (await emailsResponse.json()) as GithubEmailEntry[];
+    const verified = emails.filter((entry) => entry.verified);
+    // Email profil publik didahulukan (perilaku lama) asalkan terverifikasi; kalau tidak, email utama terverifikasi.
+    // `githubUser.email` null tidak pernah sama dengan entri mana pun.
+    const publicEmail = verified.find((entry) => entry.email === githubUser.email);
+    const primaryEmail = verified.find((entry) => entry.primary);
+    const email = publicEmail?.email ?? primaryEmail?.email ?? null;
 
     if (!email) {
       throw new UnauthorizedError(
@@ -186,7 +199,15 @@ export class OAuthService {
    * 1. Sudah pernah login lewat provider ini persis? -> pakai user itu.
    * 2. Belum, tapi sudah ada User dengan email yang sama (mis. dulu
    *    daftar pakai password)? -> tautkan provider ini ke user
-   *    tersebut (akun tergabung, bukan akun duplikat baru).
+   *    tersebut (akun tergabung, bukan akun duplikat baru) — HANYA
+   *    kalau email akun lokal itu sudah diverifikasi. Kalau belum,
+   *    akun itu bisa saja didaftarkan orang lain lebih dulu dengan
+   *    email korban (pre-hijacking): menautkannya memberi korban
+   *    akun yang password-nya diketahui penyerang. Email dari
+   *    provider sendiri selalu terverifikasi (dicek di
+   *    `loginWithGoogle`/`fetchGithubProfile`). Tenant akun tidak
+   *    dicek (beda dengan SSO S3): Google/GitHub bukan IdP yang
+   *    dikendalikan tenant, jadi tidak bisa memalsukan email tenant lain.
    * 3. Belum ada sama sekali -> buat User baru TANPA password
    *    (`password: null`) dan `emailVerifiedAt` langsung terisi —
    *    provider OAuth sudah membuktikan kepemilikan email tersebut,
@@ -209,6 +230,11 @@ export class OAuthService {
     }
 
     let user = await this.userRepository.findByEmail(profile.email);
+    if (user && !user.emailVerifiedAt) {
+      throw new ForbiddenError(
+        'Akun dengan email ini sudah ada tetapi emailnya belum diverifikasi — login Google/GitHub tidak menautkannya. Verifikasi email akun itu lewat tautan di email pendaftaran, atau hubungi admin.'
+      );
+    }
     if (!user) {
       user = await this.userRepository.create({
         email: profile.email,

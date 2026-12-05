@@ -110,6 +110,12 @@ export const EN_MESSAGES: Readonly<Record<string, string>> = {
   'Login Google belum dikonfigurasi di server ini.':
     'Google login is not configured on this server.',
   'Token Google tidak valid': 'Invalid Google token',
+  'Email akun Google ini belum diverifikasi oleh Google — tidak bisa dipakai untuk login.':
+    'The email of this Google account has not been verified by Google — it cannot be used to log in.',
+  'Gagal membaca daftar email GitHub — pastikan login GitHub meminta scope user:email.':
+    'Failed to read the GitHub email list — make sure GitHub login requests the user:email scope.',
+  'Akun dengan email ini sudah ada tetapi emailnya belum diverifikasi — login Google/GitHub tidak menautkannya. Verifikasi email akun itu lewat tautan di email pendaftaran, atau hubungi admin.':
+    'An account with this email already exists but its email is not verified — Google/GitHub login does not link it. Verify that account through the link in the registration email, or contact an admin.',
   'Konfigurasi SSO tenant berhasil diambil': 'Tenant SSO configuration retrieved successfully',
   'Konfigurasi SSO tenant berhasil disimpan': 'Tenant SSO configuration saved successfully',
   'Login SSO berhasil': 'SSO login successful',
