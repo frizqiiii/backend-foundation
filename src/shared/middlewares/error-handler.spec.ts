@@ -267,56 +267,78 @@ describe('errorHandler', () => {
   });
 
   describe('error tak terduga (bukan ZodError/HttpError/MulterError)', () => {
-    it('P5 — di LUAR production, membalas String(err) apa adanya (memudahkan debugging lokal)', async () => {
-      const originalNodeEnv = process.env.NODE_ENV;
-      try {
-        await jest.isolateModulesAsync(async () => {
-          process.env.NODE_ENV = 'development';
-          // eslint-disable-next-line @typescript-eslint/no-var-requires
-          const mod = require('./error-handler');
-          const res = createMockResponse();
-          const error = new Error('koneksi database gagal di host internal-db-01');
+    // F-P1-01: pesan 500 generik di SEMUA environment (dulu di luar production
+    // membalas String(err), yang untuk error Prisma memuat detail baris/hash).
+    const SECRET_HASH = '$2b$10$abcdefghijklmnopqrstuuABCDEFGHIJKLMNOPQRSTUVWXYZ012345';
 
-          mod.errorHandler(error, req, res, next);
-
-          expect(res.status).toHaveBeenCalledWith(500);
-          expect(res.json).toHaveBeenCalledWith({
-            success: false,
-            message: String(error),
-          });
-        });
-      } finally {
-        process.env.NODE_ENV = originalNodeEnv;
-      }
-    });
-
-    it('P5 — DI production, menyamarkan pesan jadi generik (TIDAK membocorkan detail internal ke client)', async () => {
+    async function run(nodeEnv: string, error: unknown): Promise<Response> {
       const originalNodeEnv = process.env.NODE_ENV;
       const originalJwtSecret = process.env.JWT_SECRET;
+      const res = createMockResponse();
       try {
         await jest.isolateModulesAsync(async () => {
-          process.env.NODE_ENV = 'production';
-          // JWT_SECRET kuat — supaya require ulang env.ts tidak ikut
-          // memicu process.exit(1) gara-gara validasi kekuatan secret
-          // (lihat env.spec.ts / pola yang sama di health.controller.spec.ts).
+          process.env.NODE_ENV = nodeEnv;
+          // JWT_SECRET kuat supaya require ulang env.ts (via modul lain)
+          // tidak memicu process.exit(1) di production.
           process.env.JWT_SECRET = 'a'.repeat(48);
           // eslint-disable-next-line @typescript-eslint/no-var-requires
           const mod = require('./error-handler');
-          const res = createMockResponse();
-          const error = new Error('koneksi database gagal di host internal-db-01');
-
           mod.errorHandler(error, req, res, next);
-
-          expect(res.status).toHaveBeenCalledWith(500);
-          expect(res.json).toHaveBeenCalledWith({
-            success: false,
-            message: 'Internal server error',
-          });
         });
       } finally {
         process.env.NODE_ENV = originalNodeEnv;
         process.env.JWT_SECRET = originalJwtSecret;
       }
+      return res;
+    }
+
+    it.each(['development', 'test', 'production'])(
+      'NODE_ENV=%s — membalas 500 generik, TIDAK membocorkan detail internal',
+      async (nodeEnv) => {
+        const error = new Error('koneksi database gagal di host internal-db-01');
+
+        const res = await run(nodeEnv, error);
+
+        expect(res.status).toHaveBeenCalledWith(500);
+        expect(res.json).toHaveBeenCalledWith({
+          success: false,
+          message: 'Internal server error',
+        });
+      }
+    );
+
+    it('regresi F-P1-01 — error mirip Prisma yang memuat baris + hash password tidak muncul di body (dev & production)', async () => {
+      const prismaLike = Object.assign(
+        new Error(
+          `Invalid \`prisma.user.update()\` invocation: Unique constraint failed on the fields: (\`email\`) ` +
+            `{ id: 'u1', email: 'admin@example.com', passwordHash: '${SECRET_HASH}' }`
+        ),
+        { code: 'P2002', meta: { target: ['email'] } }
+      );
+
+      for (const nodeEnv of ['development', 'production']) {
+        const res = await run(nodeEnv, prismaLike);
+
+        const body = JSON.stringify((res.json as jest.Mock).mock.calls[0][0]);
+        expect(body).not.toContain(SECRET_HASH);
+        expect(body).not.toContain('passwordHash');
+        expect(body).not.toContain('prisma.user');
+        expect(body).not.toContain('P2002');
+      }
+    });
+
+    it('detail error tetap dicatat ke log (satu-satunya tempat detail boleh muncul)', async () => {
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      const { logger } = require('../logger');
+      (logger.error as jest.Mock).mockClear();
+      const error = new Error('detail internal');
+
+      await run('development', error);
+
+      expect(logger.error).toHaveBeenCalledWith(
+        expect.objectContaining({ err: error, method: 'GET', path: '/test' }),
+        'Unhandled error'
+      );
     });
   });
   describe('item 2.13 — i18n pesan error mengikuti Accept-Language', () => {

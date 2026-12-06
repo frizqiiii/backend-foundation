@@ -120,6 +120,15 @@ untuk rincian teknis dan batasannya, buka dokumen yang disebutkan di tiap baris.
   diubah. Daftar juga tampil sebagai `enum` di OpenAPI.
 
 ### Keamanan
+- **Respons 500 tidak lagi membocorkan detail error di environment non-production** (F-P1-01): di luar production,
+  `errorHandler` membalas `String(err)` mentah; untuk error Prisma itu memuat detail query dan baris (terobservasi di
+  dev: hash bcrypt), dan staging/VPS yang ber-`NODE_ENV=development` ikut membocorkannya. Kini pesan 500 selalu
+  `Internal server error` di semua environment; detail tetap ada di log, dicari lewat header respons
+  `X-Correlation-ID`. Dampak: debugging lokal tidak lagi melihat pesan error langsung di respons.
+- **`X-Correlation-ID` dari klien divalidasi** (F-P1-02): nilainya dulu dipakai ulang apa adanya ke setiap log, header
+  respons, dan job queue. Kini hanya `[A-Za-z0-9._:-]` sepanjang 1–128 karakter yang dipakai ulang (UUID, ULID, ID
+  gateway tetap lolos); selebihnya diganti UUID baru tanpa menolak request (mencegah pembengkakan log dan pemalsuan
+  baris log).
 - **Pendaftaran mandiri ke tenant kini harus diizinkan per tenant** (temuan self-join): `POST /auth/register` (dan akun
   BARU lewat Google/GitHub) dengan header `X-Tenant-ID` dulu langsung menjadikan pendaftar anggota tenant itu, tanpa
   persetujuan siapa pun (terbukti: register dengan `acme` → 201, user tercatat di tenant acme). Kolom baru

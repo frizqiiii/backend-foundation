@@ -2,7 +2,6 @@ import type { Request, Response, NextFunction } from 'express';
 import { ZodError } from 'zod';
 import { MulterError } from 'multer';
 import { HttpError } from '../utils/http-error';
-import { env } from '../config/env';
 import { logger } from '../logger';
 import { getRequestLocale } from '../i18n/locale';
 import { translateFieldErrors, translateMessage } from '../i18n/translate';
@@ -109,9 +108,17 @@ export function errorHandler(err: unknown, req: Request, res: Response, _next: N
   // yang dipasang SEBELUM handler ini di rantai middleware. Memanggil
   // captureException di kedua tempat akan melaporkan error yang sama
   // dua kali ke Sentry.
+  //
+  // F-P1-01: pesan 500 SELALU generik, di SEMUA environment. Sebelumnya di luar
+  // production responsnya `String(err)`; untuk error Prisma itu memuat detail
+  // baris (termasuk hash password) dan query, dan environment staging/VPS yang
+  // kebetulan ber-NODE_ENV=development ikut membocorkannya. Detail lengkap
+  // tetap ada di log di atas, dan ID korelasinya ada di header `X-Correlation-ID`
+  // respons (dipasang `correlationIdMiddleware`), jadi developer tinggal
+  // mencarinya di log.
   logger.error({ err, method: req.method, path: req.originalUrl }, 'Unhandled error');
   res.status(500).json({
     success: false,
-    message: env.NODE_ENV === 'production' ? 'Internal server error' : String(err),
+    message: 'Internal server error',
   });
 }

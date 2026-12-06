@@ -32,6 +32,6 @@ export const validationErrorResponse = {
 };
 
 export const serverErrorResponse = errorResponse(
-  'Kesalahan internal server — pesan detail disembunyikan di production',
+  'Kesalahan internal server — pesan detail selalu disembunyikan (lihat log via X-Correlation-ID)',
   'Internal server error'
 );
