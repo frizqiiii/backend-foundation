@@ -120,6 +120,13 @@ untuk rincian teknis dan batasannya, buka dokumen yang disebutkan di tiap baris.
   diubah. Daftar juga tampil sebagai `enum` di OpenAPI.
 
 ### Keamanan
+- **Isolasi tenant pada `GET/DELETE /upload/:id`** (F-P1-04, Medium): `file_uploads` tidak punya kolom tenant dan tidak
+  ber-RLS, sehingga `upload.moderate` (ADMIN) berlaku global: admin sebuah tenant bisa membaca metadata (URL objek, nama
+  asli) dan MENGHAPUS objek S3 beserta barisnya milik user tenant lain dengan UUID file-nya. Kini jalur moderasi
+  (non-pemilik yang memegang `upload.moderate`) lewat `requireUploadInModeratorScope`: di mode tenant pemilik file harus ada
+  di tenant itu (selain itu 404 yang sama dengan file tidak ada); tanpa header hanya ADMIN platform. Jalur pemilik dan
+  penolakan non-pemilik tanpa izin moderasi tidak berubah. Dampak: admin tenant yang memoderasi file TANPA `X-Tenant-ID`
+  kini mendapat 403.
 - **Isolasi tenant pada route admin user** (F-P1-03, High): tabel `users` tidak punya RLS, dan `user.manage`/`audit.read`
   berlaku global. Admin sebuah tenant bisa melihat semua user lintas tenant (`GET /users` tanpa header `X-Tenant-ID`),
   menghapus (`DELETE /users/:id`), menghapus permanen datanya (`POST /users/admin/:id/erasure`), dan membaca riwayat login
