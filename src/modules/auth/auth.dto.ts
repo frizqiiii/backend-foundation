@@ -68,6 +68,12 @@ export const verifyEmailSchema = z.object({
 
 export type VerifyEmailDto = z.infer<typeof verifyEmailSchema>;
 
+export const resendVerificationSchema = z.object({
+  email: emailSchema,
+});
+
+export type ResendVerificationDto = z.infer<typeof resendVerificationSchema>;
+
 export const forgotPasswordSchema = z.object({
   email: emailSchema,
 });

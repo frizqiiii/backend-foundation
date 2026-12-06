@@ -203,6 +203,11 @@ export class AuthRepository {
     await (tx ?? this.prisma).emailVerificationToken.delete({ where: { id } });
   }
 
+  /** Dipakai kirim-ulang verifikasi: token lama dicabut supaya hanya satu tautan yang berlaku. */
+  async deleteAllEmailVerificationTokensForUser(userId: string): Promise<void> {
+    await this.prisma.emailVerificationToken.deleteMany({ where: { userId } });
+  }
+
   // ---------------------------------------------------------------
   // Password Reset
   // ---------------------------------------------------------------

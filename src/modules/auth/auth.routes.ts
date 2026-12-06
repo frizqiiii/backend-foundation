@@ -78,6 +78,7 @@ authRouter.post('/register', asyncHandler(authController.register));
 authRouter.post('/login', asyncHandler(authController.login));
 authRouter.post('/refresh', asyncHandler(authController.refresh));
 authRouter.post('/verify-email', asyncHandler(authController.verifyEmail));
+authRouter.post('/resend-verification', asyncHandler(authController.resendVerification));
 authRouter.post('/forgot-password', asyncHandler(authController.forgotPassword));
 authRouter.post('/reset-password', asyncHandler(authController.resetPassword));
 authRouter.post('/oauth/google', asyncHandler(authController.loginWithGoogle));

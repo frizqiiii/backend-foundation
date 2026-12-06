@@ -10,6 +10,7 @@ import {
   logoutSchema,
   verifyEmailSchema,
   forgotPasswordSchema,
+  resendVerificationSchema,
   resetPasswordSchema,
   googleLoginSchema,
   githubLoginSchema,
@@ -252,6 +253,19 @@ export class AuthController {
     await this.authService.verifyEmail(input);
 
     sendSuccess(res, 200, 'Email berhasil diverifikasi', null);
+  };
+
+  /** Selalu 200 dengan pesan yang sama (lihat `AuthService.resendVerification`). */
+  resendVerification = async (req: Request, res: Response): Promise<void> => {
+    const input = resendVerificationSchema.parse(req.body);
+    await this.authService.resendVerification(input);
+
+    sendSuccess(
+      res,
+      200,
+      'Jika email terdaftar dan belum terverifikasi, email verifikasi baru telah dikirim',
+      null
+    );
   };
 
   /**

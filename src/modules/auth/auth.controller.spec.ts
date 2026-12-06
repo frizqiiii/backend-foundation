@@ -45,6 +45,7 @@ describe('AuthController', () => {
       revokeAllSessions: jest.fn(),
       verifyEmail: jest.fn(),
       forgotPassword: jest.fn(),
+      resendVerification: jest.fn(),
       resetPassword: jest.fn(),
     } as unknown as jest.Mocked<AuthService>;
     oauthService = {
@@ -306,6 +307,33 @@ describe('AuthController', () => {
 
       expect(authService.verifyEmail).toHaveBeenCalledWith({ token: 'verify-token' });
       expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ data: null }));
+    });
+  });
+
+  describe('resendVerification', () => {
+    it('memvalidasi body, memanggil service, membalas 200 generik', async () => {
+      const req = createMockRequest({ body: { email: 'Budi@Example.com' } });
+      const res = createMockResponse();
+      authService.resendVerification.mockResolvedValue(undefined as never);
+
+      await controller.resendVerification(req, res);
+
+      expect(authService.resendVerification).toHaveBeenCalledWith({ email: 'budi@example.com' });
+      expect(res.status).toHaveBeenCalledWith(200);
+      expect(res.json).toHaveBeenCalledWith(
+        expect.objectContaining({
+          message:
+            'Jika email terdaftar dan belum terverifikasi, email verifikasi baru telah dikirim',
+          data: null,
+        })
+      );
+    });
+
+    it('body tidak valid: error validasi, service tidak dipanggil', async () => {
+      const req = createMockRequest({ body: { email: 'bukan-email' } });
+
+      await expect(controller.resendVerification(req, createMockResponse())).rejects.toThrow();
+      expect(authService.resendVerification).not.toHaveBeenCalled();
     });
   });
 

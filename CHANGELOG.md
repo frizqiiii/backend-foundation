@@ -14,6 +14,13 @@ untuk rincian teknis dan batasannya, buka dokumen yang disebutkan di tiap baris.
 ## [Belum dirilis]
 
 ### Ditambahkan
+- **Kirim ulang email verifikasi: `POST /api/v1/auth/resend-verification`** (`{"email": "..."}`): login SSO/Google/GitHub
+  menolak akun lokal yang belum terverifikasi (S3/S3b) dan menyuruh pengguna memverifikasi emailnya, tetapi tidak ada
+  cara meminta email verifikasi baru. Endpoint publik ini mencabut token verifikasi lama dan mengirim satu email baru
+  kalau akun ada dan belum terverifikasi. Respons selalu 200 dengan pesan yang sama (email tidak terdaftar, sudah
+  terverifikasi, atau terkirim tidak bisa dibedakan: anti user-enumeration, sama seperti `forgot-password`). Dibatasi
+  `authRateLimiter` (10 request/15 menit per IP); belum ada batas per akun, jadi satu alamat masih bisa dikirimi email
+  berulang dari banyak IP (batas yang sama dengan `forgot-password`).
 - **URL role backup lewat `.env.backup`** (#107): `deploy/scripts/backup-db.sh` membaca `BACKUP_DATABASE_URL` dari file
   terpisah dari `.env` aplikasi, sehingga deploy lewat SSH bisa menemukannya tanpa export manual. Environment tetap
   didahulukan. File yang akan dibaca harus tidak bisa diakses grup/user lain dan memuat nilainya; kalau tidak, backup

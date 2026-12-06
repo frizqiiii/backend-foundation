@@ -12,6 +12,7 @@ import type {
   RefreshDto,
   VerifyEmailDto,
   ForgotPasswordDto,
+  ResendVerificationDto,
   ResetPasswordDto,
   AuthResponseDto,
   RefreshResponseDto,
@@ -671,6 +672,22 @@ export class AuthService {
    * disamakan, mencegah *user enumeration* (penyerang tidak bisa
    * memakai endpoint ini untuk mengecek email mana yang punya akun).
    */
+  /**
+   * Kirim ulang email verifikasi. Respons selalu sama (tidak membedakan email tidak terdaftar, sudah
+   * terverifikasi, atau berhasil dikirim) supaya tidak jadi alat user enumeration. Token lama dicabut
+   * lebih dulu: hanya satu tautan yang berlaku. Dibatasi `authRateLimiter` seperti `forgotPassword`.
+   * Tidak ada pengecekan tenant/self-signup: akun sudah ada, ini bukan pendaftaran.
+   */
+  async resendVerification(dto: ResendVerificationDto): Promise<void> {
+    const user = await this.userRepository.findByEmail(dto.email);
+    if (!user || user.emailVerifiedAt) {
+      return;
+    }
+
+    await this.authRepository.deleteAllEmailVerificationTokensForUser(user.id);
+    await this.issueEmailVerificationToken(user.id, user.email);
+  }
+
   async forgotPassword(dto: ForgotPasswordDto): Promise<void> {
     const user = await this.userRepository.findByEmail(dto.email);
     if (!user) {

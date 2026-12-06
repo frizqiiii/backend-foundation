@@ -6,6 +6,7 @@ import {
   logoutSchema,
   verifyEmailSchema,
   forgotPasswordSchema,
+  resendVerificationSchema,
   googleLoginSchema,
   githubLoginSchema,
   paginationQuerySchema,
@@ -139,5 +140,18 @@ describe('temuan S4 — email dinormalisasi di DTO auth (trim + huruf kecil)', (
     expect(result.success).toBe(false);
     expect(result.error?.issues[0]?.message).toBe('Format email tidak valid');
     expect(result.error?.issues[0]?.path).toEqual(['email']);
+  });
+});
+
+describe('resendVerificationSchema', () => {
+  it('menerima email valid dan menormalkannya (trim + huruf kecil, sama seperti login/forgot-password)', () => {
+    expect(resendVerificationSchema.parse({ email: '  Budi@Example.COM ' }).email).toBe(
+      'budi@example.com'
+    );
+  });
+
+  it('menolak email tidak valid atau hilang', () => {
+    expect(resendVerificationSchema.safeParse({ email: 'bukan-email' }).success).toBe(false);
+    expect(resendVerificationSchema.safeParse({}).success).toBe(false);
   });
 });
