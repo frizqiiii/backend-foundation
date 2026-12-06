@@ -122,6 +122,7 @@ describe('AuthService', () => {
       findPasswordResetTokenByHash: jest.fn(),
       deletePasswordResetToken: jest.fn(),
       deleteAllPasswordResetTokensForUser: jest.fn(),
+      deleteAllEmailVerificationTokensForUser: jest.fn(),
       // Default: user dianggap SUDAH punya riwayat login (bukan
       // login pertama) tapi device saat ini "dikenal" — kombinasi ini
       // dipilih sebagai default paling NETRAL (isNewDeviceForExistingUser
@@ -837,6 +838,50 @@ describe('AuthService', () => {
   // ---------------------------------------------------------------
   // FORGOT PASSWORD (enumeration-safe)
   // ---------------------------------------------------------------
+  describe('resendVerification', () => {
+    it('akun belum terverifikasi: token lama dicabut, token baru dibuat, email verifikasi dikirim (urutan: cabut dulu)', async () => {
+      userRepository.findByEmail.mockResolvedValue({ ...dbUser, emailVerifiedAt: null });
+      authRepository.createEmailVerificationToken.mockResolvedValue({} as never);
+
+      await authService.resendVerification({ email: dbUser.email });
+
+      expect(authRepository.deleteAllEmailVerificationTokensForUser).toHaveBeenCalledWith(
+        dbUser.id
+      );
+      expect(authRepository.createEmailVerificationToken).toHaveBeenCalledWith({
+        tokenHash: 'hash-of-raw-secure-token',
+        userId: dbUser.id,
+        expiresAt: expect.any(Date),
+      });
+      expect(mockedEnqueueEmailJob).toHaveBeenCalledWith({
+        type: 'verification',
+        to: dbUser.email,
+        token: 'raw-secure-token',
+      });
+      expect(
+        authRepository.deleteAllEmailVerificationTokensForUser.mock.invocationCallOrder[0]
+      ).toBeLessThan(authRepository.createEmailVerificationToken.mock.invocationCallOrder[0]);
+    });
+
+    it.each([
+      ['email tidak terdaftar', null],
+      ['akun sudah terverifikasi', { ...dbUser, emailVerifiedAt: new Date() }],
+    ])(
+      '%s: diam-diam sukses tanpa token dan tanpa email (anti-enumeration)',
+      async (_label, found) => {
+        userRepository.findByEmail.mockResolvedValue(found as never);
+
+        await expect(
+          authService.resendVerification({ email: 'x@example.com' })
+        ).resolves.toBeUndefined();
+
+        expect(authRepository.deleteAllEmailVerificationTokensForUser).not.toHaveBeenCalled();
+        expect(authRepository.createEmailVerificationToken).not.toHaveBeenCalled();
+        expect(mockedEnqueueEmailJob).not.toHaveBeenCalled();
+      }
+    );
+  });
+
   describe('forgotPassword', () => {
     it('menerbitkan token reset & mengirim email ketika akun ada', async () => {
       userRepository.findByEmail.mockResolvedValue(dbUser);

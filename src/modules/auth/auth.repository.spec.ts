@@ -17,6 +17,7 @@ function createMockPrisma(overrides: Record<string, unknown> = {}) {
       create: jest.fn(),
       findUnique: jest.fn(),
       delete: jest.fn(),
+      deleteMany: jest.fn(),
     },
     passwordResetToken: {
       create: jest.fn(),
@@ -272,6 +273,18 @@ describe('AuthRepository', () => {
 
       expect(prisma.emailVerificationToken.findUnique).toHaveBeenCalledWith({
         where: { tokenHash: 'hash1' },
+      });
+    });
+
+    it('deleteAllEmailVerificationTokensForUser menghapus SEMUA token lama milik user (satu tautan berlaku)', async () => {
+      const prisma = createMockPrisma();
+      (prisma.emailVerificationToken.deleteMany as jest.Mock).mockResolvedValue({ count: 2 });
+      const repository = new AuthRepository(prisma);
+
+      await repository.deleteAllEmailVerificationTokensForUser('u1');
+
+      expect(prisma.emailVerificationToken.deleteMany).toHaveBeenCalledWith({
+        where: { userId: 'u1' },
       });
     });
 

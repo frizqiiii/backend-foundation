@@ -110,6 +110,8 @@ export const EN_MESSAGES: Readonly<Record<string, string>> = {
   'Login Google belum dikonfigurasi di server ini.':
     'Google login is not configured on this server.',
   'Token Google tidak valid': 'Invalid Google token',
+  'Jika email terdaftar dan belum terverifikasi, email verifikasi baru telah dikirim':
+    'If the email is registered and not yet verified, a new verification email has been sent',
   'Tenant ini tidak menerima pendaftaran mandiri.': 'This tenant does not accept self sign-up.',
   'Pendaftaran mandiri tenant berhasil diperbarui':
     'Tenant self sign-up setting updated successfully',

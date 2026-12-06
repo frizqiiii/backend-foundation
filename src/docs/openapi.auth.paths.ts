@@ -312,6 +312,52 @@ export const authPaths = {
       },
     },
   },
+  '/auth/resend-verification': {
+    post: {
+      tags: ['Auth'],
+      summary: 'Kirim ulang email verifikasi',
+      description:
+        'SELALU 200 dengan pesan yang sama, terlepas dari apakah email terdaftar, sudah terverifikasi, ' +
+        'atau belum — mencegah user enumeration. Kalau akun ada dan belum terverifikasi, token lama dicabut ' +
+        'dan satu email verifikasi baru dikirim. Dibatasi rate limiter /auth (10 request/15 menit per IP).',
+      requestBody: {
+        required: true,
+        content: {
+          'application/json': {
+            schema: {
+              type: 'object',
+              required: ['email'],
+              properties: { email: { type: 'string', format: 'email' } },
+            },
+          },
+        },
+      },
+      responses: {
+        '200': {
+          description:
+            'Permintaan diterima (email dikirim hanya kalau akun ada dan belum terverifikasi)',
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                properties: {
+                  success: { type: 'boolean', example: true },
+                  message: {
+                    type: 'string',
+                    example:
+                      'Jika email terdaftar dan belum terverifikasi, email verifikasi baru telah dikirim',
+                  },
+                  ...nullDataProps,
+                },
+              },
+            },
+          },
+        },
+        '422': validationErrorResponse,
+        '500': serverErrorResponse,
+      },
+    },
+  },
   '/auth/forgot-password': {
     post: {
       tags: ['Auth'],
