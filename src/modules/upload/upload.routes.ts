@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { prisma } from '../../shared/config/database';
 import { asyncHandler } from '../../shared/middlewares/async-handler';
 import { authMiddleware } from '../../shared/middlewares/auth.middleware';
+import { requireUploadInModeratorScope } from '../../shared/middlewares/upload-scope.middleware';
 import { upload } from '../../shared/middlewares/upload.middleware';
 import { UploadRepository } from './upload.repository';
 import { UploadService } from './upload.service';
@@ -37,7 +38,17 @@ uploadRouter.post(
 // `upload.moderate`) ditegakkan di `UploadService`, sama seperti
 // pola ownership-scoped di Events/Products (bukan requirePermission
 // di layer routing, karena butuh cek ownerId per baris).
-uploadRouter.get('/:id', authMiddleware, asyncHandler(uploadController.getById));
+uploadRouter.get(
+  '/:id',
+  authMiddleware,
+  requireUploadInModeratorScope,
+  asyncHandler(uploadController.getById)
+);
 
 // "Delete" (Phase 4) — sama seperti di atas.
-uploadRouter.delete('/:id', authMiddleware, asyncHandler(uploadController.remove));
+uploadRouter.delete(
+  '/:id',
+  authMiddleware,
+  requireUploadInModeratorScope,
+  asyncHandler(uploadController.remove)
+);

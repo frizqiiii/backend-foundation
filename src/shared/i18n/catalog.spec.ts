@@ -30,6 +30,10 @@ const SRC_ROOT = path.resolve(__dirname, '../..');
 /** Pesan yang SENGAJA tidak diterjemahkan, dengan alasannya. Cocok berdasarkan awalan teks. */
 const INTENTIONALLY_UNTRANSLATED_PREFIXES: ReadonlyArray<readonly [string, string]> = [
   ['Validation failed', 'sudah berbahasa Inggris (dokumentasi OpenAPI)'],
+  [
+    'Internal server error',
+    'pesan 500 generik sudah berbahasa Inggris dan sengaja tidak diterjemahkan (sama seperti perilaku production sebelum F-P1-01)',
+  ],
   ['ExportService:', 'error wiring internal (developer), bukan pesan untuk pengguna API'],
   [
     'ExportRepository:',

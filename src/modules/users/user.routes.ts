@@ -3,6 +3,10 @@ import { prisma } from '../../shared/config/database';
 import { asyncHandler } from '../../shared/middlewares/async-handler';
 import { authMiddleware } from '../../shared/middlewares/auth.middleware';
 import { requirePermission } from '../../shared/middlewares/permission.middleware';
+import {
+  requireTargetUserInTenantScope,
+  requireTenantOrPlatformAdminForUsers,
+} from '../../shared/middlewares/user-scope.middleware';
 import { UserRepository } from './user.repository';
 import { UserService } from './user.service';
 import { UserController } from './user.controller';
@@ -48,6 +52,7 @@ userRouter.get(
   '/',
   authMiddleware,
   requirePermission('user.manage'),
+  requireTenantOrPlatformAdminForUsers,
   asyncHandler(userController.list)
 );
 
@@ -60,6 +65,8 @@ userRouter.delete(
   '/:id',
   authMiddleware,
   requirePermission('user.manage'),
+  requireTenantOrPlatformAdminForUsers,
+  requireTargetUserInTenantScope,
   asyncHandler(userController.remove)
 );
 
@@ -75,5 +82,7 @@ userRouter.post(
   '/admin/:id/erasure',
   authMiddleware,
   requirePermission('user.manage'),
+  requireTenantOrPlatformAdminForUsers,
+  requireTargetUserInTenantScope,
   asyncHandler(privacyController.eraseByAdmin)
 );
