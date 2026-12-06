@@ -4,6 +4,10 @@ import { asyncHandler } from '../../shared/middlewares/async-handler';
 import { authMiddleware } from '../../shared/middlewares/auth.middleware';
 import { requirePermission } from '../../shared/middlewares/permission.middleware';
 import { requirePlatformAdmin } from '../../shared/middlewares/platform-admin.middleware';
+import {
+  requireTargetUserInTenantScope,
+  requireTenantOrPlatformAdminForUsers,
+} from '../../shared/middlewares/user-scope.middleware';
 import { UserRepository } from '../users/user.repository';
 import { AuthRepository } from './auth.repository';
 import { AuthService } from './auth.service';
@@ -122,6 +126,8 @@ authRouter.get(
   '/admin/users/:id/login-history',
   authMiddleware,
   requirePermission('audit.read'),
+  requireTenantOrPlatformAdminForUsers,
+  requireTargetUserInTenantScope,
   asyncHandler(authController.loginHistoryForUser)
 );
 authRouter.get(

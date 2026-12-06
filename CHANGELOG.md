@@ -120,6 +120,14 @@ untuk rincian teknis dan batasannya, buka dokumen yang disebutkan di tiap baris.
   diubah. Daftar juga tampil sebagai `enum` di OpenAPI.
 
 ### Keamanan
+- **Isolasi tenant pada route admin user** (F-P1-03, High): tabel `users` tidak punya RLS, dan `user.manage`/`audit.read`
+  berlaku global. Admin sebuah tenant bisa melihat semua user lintas tenant (`GET /users` tanpa header `X-Tenant-ID`),
+  menghapus (`DELETE /users/:id`), menghapus permanen datanya (`POST /users/admin/:id/erasure`), dan membaca riwayat login
+  (`GET /auth/admin/users/:id/login-history`) user tenant lain cukup dengan UUID-nya. Kini keempat route memakai
+  `requireTenantOrPlatformAdminForUsers` (tanpa header hanya ADMIN platform; admin bertenant tidak bisa naik ke mode
+  platform dengan menghilangkan header) dan `requireTargetUserInTenantScope` (di mode tenant, target di tenant lain atau
+  admin platform dijawab 404 yang sama dengan user tidak ada). ADMIN platform tetap bisa lintas tenant. Dampak: klien
+  admin tenant yang memanggil route ini TANPA `X-Tenant-ID` kini mendapat 403.
 - **Respons 500 tidak lagi membocorkan detail error di environment non-production** (F-P1-01): di luar production,
   `errorHandler` membalas `String(err)` mentah; untuk error Prisma itu memuat detail query dan baris (terobservasi di
   dev: hash bcrypt), dan staging/VPS yang ber-`NODE_ENV=development` ikut membocorkannya. Kini pesan 500 selalu

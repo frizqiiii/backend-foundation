@@ -224,6 +224,8 @@ export const EN_MESSAGES: Readonly<Record<string, string>> = {
   'Aksi ini hanya untuk admin platform': 'This action is for platform admins only',
   'Tanpa header X-Tenant-ID, statistik ini hanya untuk admin platform':
     'Without an X-Tenant-ID header, these statistics are for platform admins only',
+  'Tanpa header X-Tenant-ID, endpoint ini hanya untuk admin platform':
+    'Without an X-Tenant-ID header, this endpoint is for platform admins only',
   'Metrik ini hanya tersedia untuk admin platform (tanpa header X-Tenant-ID)':
     'This metric is only available to platform admins (without an X-Tenant-ID header)',
   'Tipe export ini belum tersedia per tenant karena sumber datanya tidak dipisah per tenant':
