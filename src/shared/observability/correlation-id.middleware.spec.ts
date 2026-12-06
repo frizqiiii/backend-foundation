@@ -49,4 +49,48 @@ describe('correlationIdMiddleware', () => {
 
     expect(getCorrelationId()).toBeUndefined();
   });
+
+  describe('F-P1-02 — header masuk yang tidak aman diganti UUID baru (request tetap diproses)', () => {
+    const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+    function run(value: string): string | undefined {
+      const req = createMockReq({ [CORRELATION_ID_HEADER]: value });
+      const res = createMockRes();
+      let observed: string | undefined;
+      const next: NextFunction = jest.fn(() => {
+        observed = getCorrelationId();
+      });
+      correlationIdMiddleware(req, res, next);
+      expect(next).toHaveBeenCalled();
+      expect(res.setHeader).toHaveBeenCalledWith(CORRELATION_ID_HEADER, observed);
+      return observed;
+    }
+
+    it.each([
+      ['terlalu panjang (129 karakter)', 'a'.repeat(129)],
+      ['mengandung spasi', 'abc def'],
+      ['mengandung newline (log forging)', 'abc\n{"level":"fatal"}'],
+      ['mengandung tanda kutip/kurung', '{"x":"y"}'],
+      ['karakter kontrol', 'abc\u0007'],
+      ['non-ASCII', 'idé-ключ'],
+    ])('%s -> diganti UUID baru', (_label, value) => {
+      const observed = run(value);
+
+      expect(observed).not.toBe(value);
+      expect(observed).toMatch(UUID_RE);
+    });
+
+    it.each([
+      ['UUID', '3f2b8c1e-9a4d-4e57-8b6a-1c2d3e4f5a6b'],
+      ['ULID', '01ARZ3NDEKTSV4RRFFQ69G5FAV'],
+      ['berisi titik/titik dua/garis bawah', 'gw.edge:req_42-a'],
+      ['tepat 128 karakter', 'a'.repeat(128)],
+    ])('%s -> dipakai ulang apa adanya', (_label, value) => {
+      expect(run(value)).toBe(value);
+    });
+
+    it('string kosong -> UUID baru', () => {
+      expect(run('')).toMatch(UUID_RE);
+    });
+  });
 });
