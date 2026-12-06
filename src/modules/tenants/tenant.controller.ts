@@ -6,6 +6,7 @@ import {
   listTenantsQuerySchema,
   updateTenantPlanSchema,
   updateTenantStatusSchema,
+  updateTenantSelfSignupSchema,
 } from './tenant.dto';
 import { sendSuccess } from '../../shared/utils/response';
 import { UnauthorizedError } from '../../shared/utils/http-error';
@@ -89,5 +90,30 @@ export class TenantController {
     );
 
     sendSuccess(res, 200, 'Status tenant berhasil diperbarui', tenant);
+  };
+
+  /**
+   * Temuan self-join — buka/tutup pendaftaran mandiri ke tenant. Menentukan SIAPA yang boleh menjadi anggota
+   * tenant, jadi dicatat di audit log seperti `updateStatus` (termasuk PATCH yang tidak mengubah nilai).
+   */
+  updateSelfSignup = async (req: Request, res: Response): Promise<void> => {
+    if (!req.user) {
+      throw new UnauthorizedError();
+    }
+
+    const input = updateTenantSelfSignupSchema.parse(req.body);
+    const { tenant, previousEnabled } = await this.tenantService.updateSelfSignup(
+      req.params.id,
+      input.enabled
+    );
+
+    await this.auditService.logUpdate(
+      'Tenant',
+      tenant.id,
+      { userId: req.user.id, ipAddress: getClientIp(req), userAgent: getUserAgent(req) },
+      { field: 'selfSignupEnabled', from: previousEnabled, to: tenant.selfSignupEnabled }
+    );
+
+    sendSuccess(res, 200, 'Pendaftaran mandiri tenant berhasil diperbarui', tenant);
   };
 }

@@ -208,7 +208,14 @@ export async function tenantMiddleware(
         await tx.$executeRaw`SELECT set_config('app.tenant_id', ${tenant.id}, true)`;
 
         await runWithTenantContext(
-          { tenantId: tenant.id, tenantSlug: tenant.slug, tenantPlan: tenant.plan, db: tx },
+          {
+            tenantId: tenant.id,
+            tenantSlug: tenant.slug,
+            tenantPlan: tenant.plan,
+            // `=== true`: entri cache tenant lama (sebelum kolom ini ada) tidak punya field ini -> tertutup.
+            tenantSelfSignupEnabled: tenant.selfSignupEnabled === true,
+            db: tx,
+          },
           async () => {
             const hold = holdResponseUntilCommit(res);
             held.current = hold;

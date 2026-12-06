@@ -53,7 +53,12 @@ export class TenantRepository {
     return { data, total };
   }
 
-  async create(data: { slug: string; name: string; plan?: TenantPlanName }): Promise<Tenant> {
+  async create(data: {
+    slug: string;
+    name: string;
+    plan?: TenantPlanName;
+    selfSignupEnabled?: boolean;
+  }): Promise<Tenant> {
     return this.prisma.tenant.create({ data });
   }
 
@@ -77,6 +82,11 @@ export class TenantRepository {
    */
   async updateStatus(id: string, status: TenantStatus): Promise<Tenant> {
     return this.prisma.tenant.update({ where: { id }, data: { status } });
+  }
+
+  /** Temuan self-join — SENGAJA hanya `selfSignupEnabled`, pola sama dengan `updatePlan`/`updateStatus`. */
+  async updateSelfSignup(id: string, selfSignupEnabled: boolean): Promise<Tenant> {
+    return this.prisma.tenant.update({ where: { id }, data: { selfSignupEnabled } });
   }
 
   /**

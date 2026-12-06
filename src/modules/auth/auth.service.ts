@@ -39,6 +39,7 @@ import {
   resetAttempts,
 } from '../../shared/security/login-attempt-tracker';
 import { parseUserAgent } from '../../shared/utils/user-agent';
+import { assertSelfSignupAllowed } from '../../shared/tenant/self-signup';
 import type { SessionDto } from './auth.dto';
 
 const REFRESH_TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 hari
@@ -127,6 +128,9 @@ export class AuthService {
    * catatan di file itu: BUKAN pengiriman email sungguhan).
    */
   async register(input: RegisterDto): Promise<UserResponseDto> {
+    // Temuan self-join: dicek PERTAMA (sebelum lookup email) supaya respons tidak membedakan email terdaftar.
+    assertSelfSignupAllowed();
+
     const existingUser = await this.userRepository.findByEmail(input.email);
     if (existingUser) {
       throw new ConflictError('Email sudah terdaftar');

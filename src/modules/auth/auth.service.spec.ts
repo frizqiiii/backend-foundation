@@ -17,6 +17,7 @@ import { generateRefreshToken, hashRefreshToken } from '../../shared/utils/refre
 import { generateSecureToken, hashSecureToken } from '../../shared/utils/secure-token';
 import { tokenBlacklist } from '../../shared/utils/token-blacklist';
 import { enqueueEmailJob } from '../../shared/queue/email.queue';
+import { runWithTenantContext } from '../../shared/tenant/tenant-context';
 import {
   checkAccountLock,
   recordFailedAttempt,
@@ -217,6 +218,39 @@ describe('AuthService', () => {
 
       await expect(authService.register(registerInput)).rejects.toThrow(ConflictError);
       expect(userRepository.create).not.toHaveBeenCalled();
+    });
+
+    describe('temuan self-join (tenant dari header X-Tenant-ID)', () => {
+      const inTenant = <T>(selfSignupEnabled: boolean, fn: () => T): T =>
+        runWithTenantContext(
+          {
+            tenantId: 'tenant-acme',
+            tenantSlug: 'acme',
+            tenantSelfSignupEnabled: selfSignupEnabled,
+            db: null,
+          },
+          fn
+        );
+
+      it('tenant tertutup: 403 SEBELUM lookup email (tidak membocorkan email terdaftar), tidak ada akun dibuat', async () => {
+        await expect(inTenant(false, () => authService.register(registerInput))).rejects.toThrow(
+          new ForbiddenError('Tenant ini tidak menerima pendaftaran mandiri.')
+        );
+        expect(userRepository.findByEmail).not.toHaveBeenCalled();
+        expect(userRepository.create).not.toHaveBeenCalled();
+        expect(mockedEnqueueEmailJob).not.toHaveBeenCalled();
+      });
+
+      it('tenant yang mengizinkan: akun dibuat seperti biasa', async () => {
+        userRepository.findByEmail.mockResolvedValue(null);
+        mockedBcrypt.hash.mockResolvedValue('hashed-password-from-db' as never);
+        userRepository.create.mockResolvedValue(dbUser);
+        authRepository.createEmailVerificationToken.mockResolvedValue({} as never);
+
+        await inTenant(true, () => authService.register(registerInput));
+
+        expect(userRepository.create).toHaveBeenCalledTimes(1);
+      });
     });
   });
 

@@ -1,4 +1,9 @@
-import { createTenantSchema, listTenantsQuerySchema, updateTenantPlanSchema } from './tenant.dto';
+import {
+  createTenantSchema,
+  listTenantsQuerySchema,
+  updateTenantPlanSchema,
+  updateTenantSelfSignupSchema,
+} from './tenant.dto';
 
 describe('createTenantSchema', () => {
   it('menerima slug dan name yang valid', () => {
@@ -74,5 +79,29 @@ describe('listTenantsQuerySchema', () => {
       limit: 30,
     });
     expect(listTenantsQuerySchema.safeParse({ limit: '999' }).success).toBe(false);
+  });
+});
+
+describe('temuan self-join', () => {
+  it('createTenantSchema: selfSignupEnabled opsional, hanya boolean', () => {
+    expect(createTenantSchema.parse({ slug: 'acme', name: 'Acme' })).not.toHaveProperty(
+      'selfSignupEnabled'
+    );
+    expect(
+      createTenantSchema.parse({ slug: 'acme', name: 'Acme', selfSignupEnabled: true })
+        .selfSignupEnabled
+    ).toBe(true);
+    expect(
+      createTenantSchema.safeParse({ slug: 'acme', name: 'Acme', selfSignupEnabled: 'true' })
+        .success
+    ).toBe(false);
+  });
+
+  it('updateTenantSelfSignupSchema: enabled wajib boolean, field lain dibuang', () => {
+    expect(updateTenantSelfSignupSchema.parse({ enabled: false, status: 'SUSPENDED' })).toEqual({
+      enabled: false,
+    });
+    expect(updateTenantSelfSignupSchema.safeParse({}).success).toBe(false);
+    expect(updateTenantSelfSignupSchema.safeParse({ enabled: 'false' }).success).toBe(false);
   });
 });

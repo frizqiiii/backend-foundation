@@ -47,6 +47,11 @@ export interface TenantContextValue {
    */
   tenantPlan?: TenantPlanName | null;
   /**
+   * Temuan self-join — `Tenant.selfSignupEnabled` tenant aktif. Opsional dengan alasan yang sama seperti
+   * `tenantPlan`; `undefined` diperlakukan sebagai TERTUTUP (lihat `assertSelfSignupAllowed`).
+   */
+  tenantSelfSignupEnabled?: boolean;
+  /**
    * Prisma transaction client yang sudah di-set `app.tenant_id` untuk
    * tenant ini (dibuka oleh `tenantMiddleware`, hidup selama SATU
    * siklus request). `null` kalau tidak ada tenant aktif — di kondisi

@@ -113,6 +113,14 @@ untuk rincian teknis dan batasannya, buka dokumen yang disebutkan di tiap baris.
   diubah. Daftar juga tampil sebagai `enum` di OpenAPI.
 
 ### Keamanan
+- **Pendaftaran mandiri ke tenant kini harus diizinkan per tenant** (temuan self-join): `POST /auth/register` (dan akun
+  BARU lewat Google/GitHub) dengan header `X-Tenant-ID` dulu langsung menjadikan pendaftar anggota tenant itu, tanpa
+  persetujuan siapa pun (terbukti: register dengan `acme` → 201, user tercatat di tenant acme). Kolom baru
+  `tenants.self_signup_enabled` (default `false`); tenant tertutup menjawab 403. Admin platform mengaturnya lewat
+  `PATCH /api/v1/tenants/:id/self-signup` (`{"enabled": true|false}`, tercatat di audit log) atau `selfSignupEnabled`
+  saat membuat tenant. Provisioning SSO dan login akun yang sudah ada tidak terpengaruh; register tanpa header tetap
+  membuat akun tanpa tenant. **Perlu tindakan:** migration menutup SEMUA tenant yang sudah ada; buka lewat endpoint itu
+  untuk tenant yang memang memakai pendaftaran terbuka. Rincian di `docs/tenant-self-signup.md`.
 - **Login Google/GitHub hanya memakai email terverifikasi dan tidak lagi menautkan akun lokal yang belum terverifikasi**
   (temuan S3b): login Google tidak memeriksa `email_verified`, login GitHub memakai email profil publik tanpa status
   verifikasi, dan akun lokal yang belum terverifikasi (bisa didaftarkan penyerang dengan email korban) ikut ditautkan.
