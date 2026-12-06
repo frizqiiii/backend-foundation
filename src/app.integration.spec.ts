@@ -633,6 +633,7 @@ describe('Integration: Event flow (Isolasi Tenant)', () => {
     name: 'Acme',
     status: 'ACTIVE' as const,
     plan: 'PRO' as const,
+    selfSignupEnabled: false,
     createdAt: new Date(),
     updatedAt: new Date(),
     deletedAt: null,

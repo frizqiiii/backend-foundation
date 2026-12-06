@@ -1,4 +1,5 @@
 import type { Request, Response } from 'express';
+import { ZodError } from 'zod';
 import { TenantController } from './tenant.controller';
 import type { TenantService } from './tenant.service';
 import type { AuditService } from '../audit/audit.service';
@@ -22,6 +23,7 @@ describe('TenantController', () => {
       create: jest.fn(),
       updatePlan: jest.fn(),
       updateStatus: jest.fn(),
+      updateSelfSignup: jest.fn(),
     } as unknown as jest.Mocked<TenantService>;
     auditService = { logUpdate: jest.fn() } as unknown as jest.Mocked<AuditService>;
     controller = new TenantController(tenantService, auditService);
@@ -241,6 +243,55 @@ describe('TenantController', () => {
       ).rejects.toThrow(UnauthorizedError);
       expect(tenantService.updateStatus).not.toHaveBeenCalled();
       expect(auditService.logUpdate).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('updateSelfSignup (temuan self-join)', () => {
+    function reqFor(body: unknown, user: unknown = { id: 'admin-1' }): Request {
+      return {
+        params: { id: 'tenant-1' },
+        body,
+        user,
+        headers: { 'user-agent': 'jest-agent' },
+        get: (header: string) => (header.toLowerCase() === 'user-agent' ? 'jest-agent' : undefined),
+        ip: '10.0.0.7',
+        socket: { remoteAddress: '10.0.0.7' },
+      } as unknown as Request;
+    }
+
+    it('memvalidasi body, memanggil service, mencatat audit "dari -> ke", membalas 200', async () => {
+      const res = createMockResponse();
+      const tenant = { id: 'tenant-1', selfSignupEnabled: true };
+      tenantService.updateSelfSignup.mockResolvedValue({ tenant, previousEnabled: false } as never);
+
+      await controller.updateSelfSignup(reqFor({ enabled: true }), res);
+
+      expect(tenantService.updateSelfSignup).toHaveBeenCalledWith('tenant-1', true);
+      expect(auditService.logUpdate).toHaveBeenCalledWith(
+        'Tenant',
+        'tenant-1',
+        expect.objectContaining({ userId: 'admin-1' }),
+        { field: 'selfSignupEnabled', from: false, to: true }
+      );
+      expect(res.status).toHaveBeenCalledWith(200);
+      expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ data: tenant }));
+    });
+
+    it.each([[{}], [{ enabled: 'true' }], [{ enabled: 1 }]])(
+      'body tidak valid %j: ZodError, service tidak dipanggil',
+      async (body) => {
+        await expect(
+          controller.updateSelfSignup(reqFor(body), createMockResponse())
+        ).rejects.toThrow(ZodError);
+        expect(tenantService.updateSelfSignup).not.toHaveBeenCalled();
+      }
+    );
+
+    it('tanpa req.user: UnauthorizedError', async () => {
+      await expect(
+        controller.updateSelfSignup(reqFor({ enabled: true }, null), createMockResponse())
+      ).rejects.toThrow(UnauthorizedError);
+      expect(tenantService.updateSelfSignup).not.toHaveBeenCalled();
     });
   });
 });

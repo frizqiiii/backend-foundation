@@ -52,5 +52,13 @@ tenantRouter.patch(
   requirePlatformAdmin,
   asyncHandler(tenantController.updateStatus)
 );
+// Temuan self-join — buka/tutup pendaftaran mandiri (register dengan header tenant).
+tenantRouter.patch(
+  '/:id/self-signup',
+  authMiddleware,
+  requirePermission('tenant.manage'),
+  requirePlatformAdmin,
+  asyncHandler(tenantController.updateSelfSignup)
+);
 
 export { tenantService };

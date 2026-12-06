@@ -17,6 +17,7 @@ describe('TenantService', () => {
     name: 'Acme Corp',
     status: 'ACTIVE' as const,
     plan: 'PRO' as const,
+    selfSignupEnabled: false,
     createdAt: new Date(),
     updatedAt: new Date(),
     deletedAt: null,
@@ -30,6 +31,7 @@ describe('TenantService', () => {
       create: jest.fn(),
       updatePlan: jest.fn(),
       updateStatus: jest.fn(),
+      updateSelfSignup: jest.fn(),
       softDelete: jest.fn(),
     } as unknown as jest.Mocked<TenantRepository>;
 
@@ -188,6 +190,31 @@ describe('TenantService', () => {
 
       expect(result.previousStatus).toBe('ACTIVE');
       expect(result.tenant.status).toBe('SUSPENDED');
+    });
+  });
+
+  describe('updateSelfSignup (temuan self-join)', () => {
+    it('melempar NotFoundError kalau tenant tidak ada, TANPA menulis apa pun', async () => {
+      tenantRepository.findById.mockResolvedValue(null);
+
+      await expect(tenantService.updateSelfSignup('hilang', true)).rejects.toThrow(NotFoundError);
+      expect(tenantRepository.updateSelfSignup).not.toHaveBeenCalled();
+    });
+
+    it('menyimpan nilai baru, menginvalidasi cache slug, dan mengembalikan nilai SEBELUMNYA untuk audit', async () => {
+      const invalidate = jest.spyOn(tenantService, 'invalidateSlugCache');
+      tenantRepository.findById.mockResolvedValue(activeTenant);
+      tenantRepository.updateSelfSignup.mockResolvedValue({
+        ...activeTenant,
+        selfSignupEnabled: true,
+      });
+
+      const result = await tenantService.updateSelfSignup('tenant-1', true);
+
+      expect(tenantRepository.updateSelfSignup).toHaveBeenCalledWith('tenant-1', true);
+      expect(invalidate).toHaveBeenCalledWith('acme');
+      expect(result.previousEnabled).toBe(false);
+      expect(result.tenant.selfSignupEnabled).toBe(true);
     });
   });
 

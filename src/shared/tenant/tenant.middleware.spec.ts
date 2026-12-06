@@ -135,8 +135,36 @@ describe('tenantMiddleware', () => {
       // Fase 2 item 2.11 — plan tenant ikut masuk context supaya
       // `tenantRateLimiter` bisa memilih kuota per-tier.
       tenantPlan: 'ENTERPRISE',
+      // Temuan self-join: tenant tanpa field (entri cache lama) = tertutup.
+      tenantSelfSignupEnabled: false,
       db: { $executeRaw: expect.any(Function) },
     });
+  });
+
+  it('temuan self-join: selfSignupEnabled tenant ikut masuk context (true hanya kalau persis true)', async () => {
+    for (const [stored, expected] of [
+      [true, true],
+      [false, false],
+      ['true', false],
+    ] as const) {
+      resolveActiveTenantBySlugMock.mockResolvedValue({
+        id: 'tenant-1',
+        slug: 'acme',
+        status: 'ACTIVE',
+        plan: 'PRO',
+        selfSignupEnabled: stored,
+      });
+      const res = createMockRes();
+      let observed: { tenantSelfSignupEnabled?: boolean } | undefined;
+      const next: NextFunction = jest.fn(() => {
+        observed = getTenantContext();
+        setImmediate(() => res.emitFinish());
+      });
+
+      await tenantMiddleware(createMockReq({ 'x-tenant-id': 'acme' }), res, next);
+
+      expect(observed?.tenantSelfSignupEnabled).toBe(expected);
+    }
   });
 
   it('meneruskan error ke next(error) kalau tenant tidak valid/tidak aktif', async () => {
@@ -179,6 +207,7 @@ describe('tenantMiddleware', () => {
         tenantId: 'tenant-acme',
         tenantSlug: 'acme',
         tenantPlan: 'PRO',
+        tenantSelfSignupEnabled: false,
         db: { $executeRaw: expect.any(Function) },
       });
     });

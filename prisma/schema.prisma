@@ -93,6 +93,10 @@ model Tenant {
   // setelah migration ini — tidak ada tenant yang tiba-tiba lebih
   // ketat. Tenant baru yang ingin `FREE` dibuat dengan `plan` eksplisit.
   plan      TenantPlan   @default(PRO)
+  // Temuan self-join: `POST /auth/register` (dan akun baru lewat Google/GitHub) dengan header tenant
+  // menjadikan pendaftar anggota tenant itu. Default `false` = tertutup; admin platform membukanya
+  // per tenant lewat `PATCH /tenants/:id/self-signup`. Provisioning SSO tidak terpengaruh.
+  selfSignupEnabled Boolean @default(false) @map("self_signup_enabled")
   createdAt DateTime     @default(now()) @map("created_at")
   updatedAt DateTime     @updatedAt @map("updated_at")
   // Soft delete — konsisten dengan konvensi `User.deletedAt`/

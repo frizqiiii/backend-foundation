@@ -7,6 +7,7 @@ import { env } from '../../shared/config/env';
 import { BadRequestError, ForbiddenError, UnauthorizedError } from '../../shared/utils/http-error';
 import type { OAuthProviderName } from '../../shared/types/oauth-provider';
 import type { RoleName } from '../../shared/types/role';
+import { assertSelfSignupAllowed } from '../../shared/tenant/self-signup';
 
 /**
  * Shape User yang MINIMAL dibutuhkan modul ini — SENGAJA bukan tipe
@@ -236,6 +237,8 @@ export class OAuthService {
       );
     }
     if (!user) {
+      // Temuan self-join: akun BARU dengan header tenant = pendaftaran mandiri ke tenant itu.
+      assertSelfSignupAllowed();
       user = await this.userRepository.create({
         email: profile.email,
         name: profile.name,

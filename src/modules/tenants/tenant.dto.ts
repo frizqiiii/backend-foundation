@@ -22,6 +22,8 @@ export const createTenantSchema = z.object({
   // Opsional — tidak diisi = default database (`PRO`, sama dengan
   // perilaku flat sebelum item 2.11). Lihat komentar di `schema.prisma`.
   plan: tenantPlanSchema.optional(),
+  // Temuan self-join — opsional, tidak diisi = default database (`false`, tertutup).
+  selfSignupEnabled: z.boolean().optional(),
 });
 
 export type CreateTenantDto = z.infer<typeof createTenantSchema>;
@@ -61,3 +63,10 @@ export const updateTenantStatusSchema = z.object({
 });
 
 export type UpdateTenantStatusDto = z.infer<typeof updateTenantStatusSchema>;
+
+/** Temuan self-join — buka/tutup pendaftaran mandiri (`POST /auth/register` dengan header tenant). */
+export const updateTenantSelfSignupSchema = z.object({
+  enabled: z.boolean(),
+});
+
+export type UpdateTenantSelfSignupDto = z.infer<typeof updateTenantSelfSignupSchema>;

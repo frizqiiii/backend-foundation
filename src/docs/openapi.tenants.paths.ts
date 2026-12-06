@@ -23,6 +23,12 @@ const TenantSchema = {
         'Paket layanan tenant — menentukan kuota rate limit (per-tenant & per-API-key). ' +
         'Lihat docs/rate-limit-tiers.md untuk angka tiap tier.',
     },
+    selfSignupEnabled: {
+      type: 'boolean',
+      description:
+        'Boleh tidaknya pendaftaran mandiri ke tenant ini (POST /auth/register atau akun baru lewat ' +
+        'Google/GitHub dengan header X-Tenant-ID). Default false.',
+    },
     createdAt: { type: 'string', format: 'date-time' },
     updatedAt: { type: 'string', format: 'date-time' },
   },
@@ -105,6 +111,10 @@ export const tenantsPaths = {
                   description:
                     'Opsional. Tidak diisi = PRO (sama dengan perilaku flat sebelum item 2.11).',
                 },
+                selfSignupEnabled: {
+                  type: 'boolean',
+                  description: 'Opsional. Tidak diisi = false (pendaftaran mandiri ditutup).',
+                },
               },
             },
           },
@@ -170,6 +180,56 @@ export const tenantsPaths = {
                 properties: {
                   success: { type: 'boolean', example: true },
                   message: { type: 'string', example: 'Plan tenant berhasil diperbarui' },
+                  data: TenantSchema,
+                },
+              },
+            },
+          },
+        },
+        '401': unauthorized,
+        '403': forbiddenNoManage,
+        '404': errorResponse('Tenant dengan id tersebut tidak ada', 'Tenant tidak ditemukan'),
+        '422': validationErrorResponse,
+        '500': serverErrorResponse,
+      },
+    },
+  },
+  '/tenants/{id}/self-signup': {
+    patch: {
+      tags: ['Tenants'],
+      summary:
+        'Buka/tutup pendaftaran mandiri ke tenant — butuh permission tenant.manage (admin platform)',
+      description:
+        'Mengatur apakah `POST /auth/register` (dan akun baru lewat Google/GitHub) dengan header ' +
+        '`X-Tenant-ID` tenant ini diterima. Tertutup = 403 "Tenant ini tidak menerima pendaftaran mandiri.". ' +
+        'Provisioning SSO tenant tidak terpengaruh. Perubahan dicatat di audit log.',
+      security: [{ bearerAuth: [] }],
+      parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+      requestBody: {
+        required: true,
+        content: {
+          'application/json': {
+            schema: {
+              type: 'object',
+              required: ['enabled'],
+              properties: { enabled: { type: 'boolean' } },
+            },
+          },
+        },
+      },
+      responses: {
+        '200': {
+          description: 'Pengaturan pendaftaran mandiri berhasil diperbarui',
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                properties: {
+                  success: { type: 'boolean', example: true },
+                  message: {
+                    type: 'string',
+                    example: 'Pendaftaran mandiri tenant berhasil diperbarui',
+                  },
                   data: TenantSchema,
                 },
               },

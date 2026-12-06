@@ -16,6 +16,8 @@ import { ForbiddenError, UnauthorizedError } from '../../shared/utils/http-error
  */
 jest.mock('google-auth-library');
 
+import { runWithTenantContext } from '../../shared/tenant/tenant-context';
+
 const MockedOAuth2Client = OAuth2Client as jest.MockedClass<typeof OAuth2Client>;
 
 describe('OAuthService', () => {
@@ -227,6 +229,41 @@ describe('OAuthService', () => {
         await oauthService.loginWithGoogle('some-id-token');
 
         expect(authService.issueTokensForUser).toHaveBeenCalled();
+      });
+    });
+
+    describe('temuan self-join (tenant dari header X-Tenant-ID)', () => {
+      const closedTenant = <T>(fn: () => T): T =>
+        runWithTenantContext(
+          { tenantId: 'tenant-acme', tenantSlug: 'acme', tenantSelfSignupEnabled: false, db: null },
+          fn
+        );
+      const googlePayload = (sub: string, email: string) =>
+        mockVerifyIdToken.mockResolvedValue({
+          getPayload: () => ({ sub, email, email_verified: true, name: 'Nama' }),
+        });
+
+      it('akun BARU ke tenant tertutup: 403, tidak ada akun/tautan dibuat', async () => {
+        googlePayload('google-sub-fresh', 'baru@example.com');
+        authRepository.findOAuthAccount.mockResolvedValue(null);
+        userRepository.findByEmail.mockResolvedValue(null);
+
+        await expect(closedTenant(() => oauthService.loginWithGoogle('t'))).rejects.toThrow(
+          new ForbiddenError('Tenant ini tidak menerima pendaftaran mandiri.')
+        );
+        expect(userRepository.create).not.toHaveBeenCalled();
+        expect(authRepository.createOAuthAccount).not.toHaveBeenCalled();
+      });
+
+      it('akun yang SUDAH ADA tetap bisa login/ditautkan walau tenant tertutup (bukan pendaftaran)', async () => {
+        googlePayload('google-sub-new', dbUser.email);
+        authRepository.findOAuthAccount.mockResolvedValue(null);
+        userRepository.findByEmail.mockResolvedValue(dbUser as never);
+
+        await closedTenant(() => oauthService.loginWithGoogle('t'));
+
+        expect(userRepository.create).not.toHaveBeenCalled();
+        expect(authService.issueTokensForUser).toHaveBeenCalledWith(dbUser);
       });
     });
 

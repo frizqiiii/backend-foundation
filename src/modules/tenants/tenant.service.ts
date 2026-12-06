@@ -157,6 +157,24 @@ export class TenantService {
   }
 
   /**
+   * Temuan self-join — buka/tutup pendaftaran mandiri. Cache slug diinvalidasi supaya `tenantMiddleware`
+   * (yang membaca tenant dari cache slug, TTL 30 detik) langsung memakai nilai baru. Jalur API key membaca
+   * tenant tanpa cache (`resolveActiveTenantById`), jadi tidak perlu invalidasi lain.
+   */
+  async updateSelfSignup(
+    id: string,
+    enabled: boolean
+  ): Promise<{ tenant: Tenant; previousEnabled: boolean }> {
+    const existing = await this.tenantRepository.findById(id);
+    if (!existing) {
+      throw new NotFoundError('Tenant tidak ditemukan');
+    }
+    const updated = await this.tenantRepository.updateSelfSignup(id, enabled);
+    await this.invalidateSlugCache(updated.slug);
+    return { tenant: updated, previousEnabled: existing.selfSignupEnabled };
+  }
+
+  /**
    * T3 — dipakai `authenticateWithApiKey` (jalur API key, cuma tahu
    * `ApiKey.tenantId`, bukan slug — sama alasannya seperti
    * `resolvePlanById`). Tenant yang TIDAK DITEMUKAN dianggap TIDAK
