@@ -7,6 +7,7 @@ import type { AuthService } from './auth.service';
 import { redisClient } from '../../shared/config/redis';
 import { encryptionService } from '../../shared/security/encryption.service';
 import { assertSafeSsoIssuerUrl, assertSafeSsoMetadata } from './sso-issuer-guard';
+import { configureSsoHttpClient } from './sso-http';
 import { hashSecureToken } from '../../shared/utils/secure-token';
 import {
   BadRequestError,
@@ -30,6 +31,7 @@ jest.mock('openid-client');
  * sendiri diuji di `sso-issuer-guard.spec.ts`; di sini yang diuji adalah PEMASANGANNYA di `buildOidcClient`.
  */
 jest.mock('./sso-issuer-guard');
+jest.mock('./sso-http');
 const mockedGuardUrl = assertSafeSsoIssuerUrl as jest.Mock;
 const mockedGuardMetadata = assertSafeSsoMetadata as jest.Mock;
 
@@ -228,6 +230,18 @@ describe('SsoService', () => {
       const metadataOrder = mockedGuardMetadata.mock.invocationCallOrder[0] as number;
       expect(urlOrder).toBeLessThan(discoverOrder);
       expect(discoverOrder).toBeLessThan(metadataOrder);
+    });
+
+    it('F-P1-11 — klien HTTP openid-client dikunci (configureSsoHttpClient) SEBELUM Issuer.discover', async () => {
+      MockedIssuer.discover.mockResolvedValue({ Client: MockOidcClient, metadata: {} } as never);
+      mockAuthorizationUrl.mockReturnValue('https://idp.example.com/authorize?...');
+
+      await ssoService.buildAuthorizationUrl('acme');
+
+      const configureOrder = (configureSsoHttpClient as jest.Mock).mock
+        .invocationCallOrder[0] as number;
+      const discoverOrder = MockedIssuer.discover.mock.invocationCallOrder[0] as number;
+      expect(configureOrder).toBeLessThan(discoverOrder);
     });
 
     it('issuerUrl tidak aman: ditolak, Issuer.discover TIDAK dipanggil dan tidak ada state tersimpan', async () => {

@@ -120,6 +120,15 @@ untuk rincian teknis dan batasannya, buka dokumen yang disebutkan di tiap baris.
   diubah. Daftar juga tampil sebagai `enum` di OpenAPI.
 
 ### Keamanan
+- **SSO: koneksi `openid-client` dikunci ke alamat yang divalidasi (anti DNS rebinding)** (F-P1-11, Low): guard `issuerUrl`
+  (temuan S2) me-resolve DNS sendiri lalu `openid-client` me-resolve LAGI saat connect, jadi pemilik domain (TTL 0) bisa
+  menjawab IP publik saat dicek dan `127.0.0.1`/`169.254.169.254` saat connect. `sso-http.ts` memasang
+  `custom.setHttpOptionsDefaults({ lookup: pinnedLookup })` (lookup yang sama dengan webhook, F-P1-10) untuk discovery,
+  JWKS, token endpoint, dan userinfo. Tanpa dependensi baru; dilewati kalau `SSO_ALLOW_PRIVATE_ISSUER=true`. Dengan ini
+  semua request keluar yang URL-nya berasal dari input pengguna (webhook dan SSO issuer) terkunci ke alamat tervalidasi;
+  panggilan `fetch` lain menuju host tetap (GitHub, Stripe, Resend, FCM, Twilio) atau konfigurasi operator
+  (`MEILISEARCH_HOST`). Dampak: pengaturan default `openid-client` bersifat global di proses (hanya SSO yang memakainya).
+  Belum diuji terhadap IdP sungguhan (TLS/SNI dan DNS asli).
 - **Secret webhook tidak lagi disimpan sebagai plaintext di data job (Redis/dead-letter)** (F-P1-09, Low-Medium):
   `WebhookService.trigger` mendekripsi secret HMAC endpoint lalu memasukkannya ke data job BullMQ. Data itu
   diserialisasi ke Redis, bertahan di state `failed`, dan disalin utuh ke dead-letter queue oleh `webhook.worker.ts`
