@@ -120,6 +120,13 @@ untuk rincian teknis dan batasannya, buka dokumen yang disebutkan di tiap baris.
   diubah. Daftar juga tampil sebagai `enum` di OpenAPI.
 
 ### Keamanan
+- **SSRF guard: rentang CGNAT dan IPv6 pembungkus IPv4 kini ditolak** (F-P1-07, Low-Medium): guard hanya memblokir
+  rentang privat klasik, sehingga `100.64.0.0/10` (CGNAT, dipakai Tailscale dan jaringan internal sebagian cloud),
+  `192.0.0.0/24` dan `198.18.0.0/15` lolos. Untuk IPv6, parser lama hanya membaca grup pertama sehingga alamat yang
+  membungkus IPv4 (NAT64 `64:ff9b::/96`, 6to4 `2002::/16`, Teredo, IPv4-compatible `::a.b.c.d`) dan `fec0::/10`,
+  `ff00::/8` lolos. Kini alamat IPv6 diurai penuh; yang membungkus IPv4 ditolak atau dinilai dari IPv4-nya
+  (IPv4-mapped). Blok dokumentasi (TEST-NET, `2001:db8::/32`) sengaja tidak diblokir. Dampak: webhook/SSO ke alamat
+  di rentang tersebut kini ditolak; IPv6 NAT64/6to4 publik yang sah juga ditolak (konservatif).
 - **Pengiriman webhook tidak lagi mengikuti redirect** (F-P1-06, Medium): `assertSafeOutboundUrl` hanya memeriksa URL
   awal, sedangkan `fetch` mengikuti `Location` secara default. Endpoint di host publik bisa membalas
   `302 -> http://169.254.169.254/...` (atau alamat internal lain) dan server mengirim POST bertanda tangan ke sana tanpa
