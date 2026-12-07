@@ -134,6 +134,7 @@ authRouter.get(
   '/admin/audit/integrity',
   authMiddleware,
   requirePermission('audit.read'),
+  requirePlatformAdmin,
   asyncHandler(authController.verifyAuditIntegrity)
 );
 

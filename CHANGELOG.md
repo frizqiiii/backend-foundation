@@ -120,6 +120,12 @@ untuk rincian teknis dan batasannya, buka dokumen yang disebutkan di tiap baris.
   diubah. Daftar juga tampil sebagai `enum` di OpenAPI.
 
 ### Keamanan
+- **`GET /auth/admin/audit/integrity` hanya untuk admin platform** (F-P1-05, Low-Medium): endpoint ini memverifikasi
+  hash chain audit yang GLOBAL lintas tenant dengan memuat SELURUH baris audit ke memori lalu menghitung ulang hash satu
+  per satu, tetapi cukup `audit.read` (ADMIN), sehingga admin tenant mana pun bisa memicunya berulang kali (beban
+  memori/CPU server bersama) dan menerima id baris audit yang rusak milik tenant lain. Kini ditambah `requirePlatformAdmin`
+  (ADMIN tanpa tenant). Job harian `verify-audit-chain-integrity` tidak terpengaruh. Dampak: admin tenant yang memanggil
+  endpoint ini kini mendapat 403.
 - **Isolasi tenant pada `GET/DELETE /upload/:id`** (F-P1-04, Medium): `file_uploads` tidak punya kolom tenant dan tidak
   ber-RLS, sehingga `upload.moderate` (ADMIN) berlaku global: admin sebuah tenant bisa membaca metadata (URL objek, nama
   asli) dan MENGHAPUS objek S3 beserta barisnya milik user tenant lain dengan UUID file-nya. Kini jalur moderasi

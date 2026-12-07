@@ -112,8 +112,13 @@ Kolom `audit_logs.details` (TEXT, nullable) menyimpan konteks perubahan yang tid
   cuma log info) kalau chain terbukti rusak, supaya masuk jalur
   alerting job yang sama seperti kegagalan lain.
 - **Endpoint admin on-demand** — `GET /auth/admin/audit/integrity`
-  (permission `audit.read`, sama dengan riwayat login) untuk
-  pengecekan manual kapan saja, di luar jadwal harian.
+  (permission `audit.read` DAN admin platform, yaitu ADMIN yang tidak
+  terikat tenant; admin tenant mendapat 403) untuk pengecekan manual
+  kapan saja, di luar jadwal harian. Hanya admin platform karena
+  hash chain bersifat GLOBAL lintas tenant dan verifikasinya memuat
+  SELURUH baris audit ke memori lalu menghitung ulang hash satu per
+  satu (F-P1-05): bila terbuka untuk admin tenant, siapa pun bisa
+  membebani memori/CPU server dan menerima id baris milik tenant lain.
 
 ## Yang belum tercakup (scope sadar)
 
