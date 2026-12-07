@@ -7,12 +7,12 @@ import { bullMQTelemetry } from '../observability/bullmq-telemetry';
 import { resilientCall } from '../reliability/resilient-call';
 import { WEBHOOK_DELIVERY_POLICY } from '../reliability/policies';
 import { assertSafeOutboundUrl } from '../security/ssrf-guard';
+import { encryptionService } from '../security/encryption.service';
 import { pinnedPost } from '../security/pinned-http';
 
-export interface WebhookDeliveryJobData {
+interface WebhookDeliveryJobBase {
   webhookEndpointId: string;
   url: string;
-  secret: string;
   eventType: string;
   payload: Record<string, unknown>;
   /**
@@ -32,6 +32,25 @@ export interface WebhookDeliveryJobData {
    */
   deliveryId: string;
 }
+
+/**
+ * F-P1-09 — secret HMAC endpoint TIDAK PERNAH disimpan sebagai plaintext di data job. Data job diserialisasi BullMQ ke
+ * Redis, bertahan di state `failed`, dan disalin ke dead-letter queue (terlihat di Bull Board). Job membawa CIPHERTEXT
+ * yang sama dengan di database (`WebhookEndpoint.secret`, AES-256-GCM); worker mendekripsinya saat pengiriman (rotasi
+ * `ENCRYPTION_KEY_PREVIOUS` tetap berlaku untuk job yang di-retry).
+ */
+export type WebhookDeliveryJobData = WebhookDeliveryJobBase &
+  (
+    | { encryptedSecret: string; secret?: never }
+    | {
+        /**
+         * @deprecated Job yang sudah antre di Redis sebelum F-P1-09 membawa secret plaintext. Hanya dibaca agar job itu
+         * tetap terkirim selama masa transisi; JANGAN dipakai saat enqueue. Hapus varian ini satu rilis setelah deploy.
+         */
+        secret: string;
+        encryptedSecret?: never;
+      }
+  );
 
 /**
  * Webhook Delivery Queue (Phase 15) — pola SAMA PERSIS dengan
@@ -98,7 +117,15 @@ export async function processWebhookDeliveryJob(data: WebhookDeliveryJobData): P
   // adanya lewat `data.deliveryId`) — lihat komentar lengkap pada
   // `deliveryId` di `WebhookDeliveryJobData` untuk alasannya.
   const timestamp = Math.floor(Date.now() / 1000);
-  const signature = signWebhookPayload(body, data.secret, timestamp);
+  // F-P1-09: dekripsi di SINI, per percobaan — plaintext hanya hidup di memori worker selama pengiriman.
+  const secret =
+    data.encryptedSecret !== undefined
+      ? encryptionService.decrypt(data.encryptedSecret)
+      : data.secret;
+  if (!secret) {
+    throw new Error('Webhook delivery gagal: job tidak membawa secret');
+  }
+  const signature = signWebhookPayload(body, secret, timestamp);
 
   // Key di-scope PER-HOST tujuan (bukan satu key global
   // `'webhook.delivery'`) — SENGAJA, supaya satu endpoint webhook

@@ -100,7 +100,8 @@ export class WebhookService {
             await enqueueWebhookDelivery({
               webhookEndpointId: endpoint.id,
               url: endpoint.url,
-              secret: encryptionService.decrypt(endpoint.secret),
+              // F-P1-09: ciphertext apa adanya (bukan plaintext) — didekripsi worker saat pengiriman.
+              encryptedSecret: endpoint.secret,
               eventType,
               payload,
               // Finding #22 — dibuat SEKALI di sini (bukan di dalam

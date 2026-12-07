@@ -38,6 +38,11 @@ export const webhookDeliveryWorker = queueConnection
     )
   : null;
 
+function redactLegacySecret(data: WebhookDeliveryJobData): Record<string, unknown> {
+  const { secret: _legacySecret, ...rest } = data as WebhookDeliveryJobData & { secret?: string };
+  return rest;
+}
+
 if (webhookDeliveryWorker) {
   webhookDeliveryWorker.on('completed', (job) => {
     logger.info(`Webhook delivery job ${job.id} (${job.name}) selesai diproses`);
@@ -49,7 +54,8 @@ if (webhookDeliveryWorker) {
       void moveToDeadLetter({
         queue: 'webhook-delivery',
         jobName: job.name,
-        data: job.data,
+        // F-P1-09: job lama (sebelum perbaikan) masih bisa membawa `secret` plaintext — jangan ikut tersalin ke DLQ.
+        data: redactLegacySecret(job.data),
         failedReason: err.message,
         attemptsMade: job.attemptsMade,
       });

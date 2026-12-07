@@ -120,6 +120,17 @@ untuk rincian teknis dan batasannya, buka dokumen yang disebutkan di tiap baris.
   diubah. Daftar juga tampil sebagai `enum` di OpenAPI.
 
 ### Keamanan
+- **Secret webhook tidak lagi disimpan sebagai plaintext di data job (Redis/dead-letter)** (F-P1-09, Low-Medium):
+  `WebhookService.trigger` mendekripsi secret HMAC endpoint lalu memasukkannya ke data job BullMQ. Data itu
+  diserialisasi ke Redis, bertahan di state `failed`, dan disalin utuh ke dead-letter queue oleh `webhook.worker.ts`
+  (terlihat di Bull Board): siapa pun yang bisa membaca Redis atau dashboard dapat memalsukan tanda tangan webhook ke
+  endpoint pelanggan. Kini job membawa CIPHERTEXT yang sama dengan di database (`encryptedSecret`, AES-256-GCM) dan
+  worker mendekripsinya saat pengiriman (rotasi `ENCRYPTION_KEY_PREVIOUS` tetap berlaku). Job lama yang masih antre
+  dengan `secret` plaintext tetap terkirim selama masa transisi (varian `@deprecated`, hapus satu rilis setelah
+  deploy), dan handler dead-letter membuang field `secret` dari salinannya. Dampak: bentuk data job berubah (field
+  `secret` -> `encryptedSecret`); job lama yang sudah ada di Redis/dead-letter tetap berisi secret plaintext sampai
+  dikuras/dihapus. Tindakan operasional disarankan: kuras (drain) antrean `webhook-delivery` dan hapus job lama di
+  `dead-letter`/`failed`; pelanggan yang secret-nya mungkin sudah terekspos dapat membuat endpoint baru.
 - **Webhook: koneksi dikunci ke alamat yang divalidasi (anti DNS rebinding)** (F-P1-10, Medium): guard me-resolve hostname lalu
   memeriksa IP-nya, tetapi `fetch` me-resolve LAGI saat connect. Pemilik domain (TTL 0) bisa menjawab IP publik saat
   pengecekan dan `127.0.0.1`/`169.254.169.254` saat connect, sehingga guard lolos dan request tetap menuju alamat

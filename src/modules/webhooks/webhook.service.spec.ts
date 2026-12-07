@@ -141,7 +141,7 @@ describe('WebhookService', () => {
   });
 
   describe('trigger', () => {
-    it('meng-enqueue delivery untuk SETIAP endpoint aktif yang cocok dengan eventType, dengan secret yang sudah didekripsi', async () => {
+    it('meng-enqueue delivery untuk SETIAP endpoint aktif yang cocok dengan eventType, dengan secret TERENKRIPSI apa adanya (F-P1-09)', async () => {
       const encryptedSecret = encryptionService.encrypt('raw-secret-value');
       webhookRepository.findActiveByEventType.mockResolvedValue([
         { ...storedEndpoint, secret: encryptedSecret },
@@ -153,7 +153,7 @@ describe('WebhookService', () => {
         expect.objectContaining({
           webhookEndpointId: 'wh-1',
           url: storedEndpoint.url,
-          secret: 'raw-secret-value',
+          encryptedSecret,
           eventType: 'product.created',
           payload: { id: 'p1' },
           // Finding #22 — deliveryId di-generate (bukan diteruskan
