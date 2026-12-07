@@ -121,9 +121,23 @@ export async function processWebhookDeliveryJob(data: WebhookDeliveryJobData): P
         },
         body,
         signal,
+        // F-P1-06: JANGAN ikuti redirect. `assertSafeOutboundUrl` hanya memeriksa URL awal; dengan
+        // `redirect: 'follow'` (default fetch) endpoint publik bisa membalas `302 -> http://169.254.169.254/...`
+        // dan server mengirim POST bertanda tangan ke alamat internal tanpa melewati guard.
+        redirect: 'manual',
       }),
     WEBHOOK_DELIVERY_POLICY
   );
+
+  if (response.status >= 300 && response.status < 400) {
+    logger.warn(
+      { webhookEndpointId: data.webhookEndpointId, status: response.status, host: destinationHost },
+      'Webhook delivery ditolak — endpoint membalas redirect, yang sengaja tidak diikuti (SSRF)'
+    );
+    throw new Error(
+      `Webhook delivery gagal: endpoint membalas redirect (status ${response.status}), redirect tidak diikuti`
+    );
+  }
 
   if (!response.ok) {
     logger.warn(

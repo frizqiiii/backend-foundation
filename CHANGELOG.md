@@ -120,6 +120,12 @@ untuk rincian teknis dan batasannya, buka dokumen yang disebutkan di tiap baris.
   diubah. Daftar juga tampil sebagai `enum` di OpenAPI.
 
 ### Keamanan
+- **Pengiriman webhook tidak lagi mengikuti redirect** (F-P1-06, Medium): `assertSafeOutboundUrl` hanya memeriksa URL
+  awal, sedangkan `fetch` mengikuti `Location` secara default. Endpoint di host publik bisa membalas
+  `302 -> http://169.254.169.254/...` (atau alamat internal lain) dan server mengirim POST bertanda tangan ke sana tanpa
+  melewati guard (blind SSRF). Kini `redirect: 'manual'` dan balasan 3xx dianggap pengiriman gagal (di-retry BullMQ,
+  log hanya memuat host). Dampak: endpoint yang sah-sah saja mengandalkan redirect (mis. http -> https) harus
+  didaftarkan dengan URL akhirnya. Belum tercakup: DNS rebinding antara pengecekan guard dan koneksi.
 - **`GET /auth/admin/audit/integrity` hanya untuk admin platform** (F-P1-05, Low-Medium): endpoint ini memverifikasi
   hash chain audit yang GLOBAL lintas tenant dengan memuat SELURUH baris audit ke memori lalu menghitung ulang hash satu
   per satu, tetapi cukup `audit.read` (ADMIN), sehingga admin tenant mana pun bisa memicunya berulang kali (beban
