@@ -6,7 +6,7 @@ import type { AddressInfo } from 'node:net';
  * `fetch` mengikuti `Location`, host publik milik penyerang (lolos guard) cukup membalas `302 -> http://<alamat
  * internal>/` dan server mengirim request ke tujuan internal itu (blind SSRF, melewati guard).
  *
- * Spec ini memakai `fetch` ASLI dan dua server HTTP lokal: `attacker` (stand-in host publik yang lolos guard, karena
+ * Spec ini memakai transport ASLI (`pinnedPost`; sebelum F-P1-10: `fetch`) dan dua server HTTP lokal: `attacker` (stand-in host publik yang lolos guard, karena
  * guard di-mock) membalas redirect, `internal` (stand-in layanan internal/metadata) mencatat setiap request yang
  * sampai. Jaminan yang dikunci: `internal` TIDAK PERNAH menerima request apa pun.
  */
@@ -17,6 +17,8 @@ jest.mock('bullmq', () => ({
 // Guard di-mock supaya 127.0.0.1 dianggap "publik": yang diuji di sini perilaku fetch setelah guard lolos.
 jest.mock('../security/ssrf-guard', () => ({
   assertSafeOutboundUrl: jest.fn().mockResolvedValue(undefined),
+  assertSafeIpLiteral: jest.fn(),
+  resolveSafeAddresses: jest.fn().mockResolvedValue([{ address: '127.0.0.1', family: 4 }]),
 }));
 
 jest.setTimeout(30_000);

@@ -9,11 +9,13 @@ jest.mock('bullmq', () => ({
 jest.mock('../security/ssrf-guard', () => ({
   assertSafeOutboundUrl: jest.fn().mockResolvedValue(undefined),
 }));
+jest.mock('../security/pinned-http', () => ({ pinnedPost: jest.fn() }));
 jest.mock('../logger', () => ({
   logger: { warn: jest.fn(), error: jest.fn(), info: jest.fn(), debug: jest.fn() },
 }));
 
 import { logger } from '../logger';
+import { pinnedPost } from '../security/pinned-http';
 import { processWebhookDeliveryJob } from './webhook-delivery.queue';
 
 const SECRET_PATH = 'T0123/B456/super-secret-token';
@@ -31,10 +33,7 @@ const jobFor = (url: string) => ({
 });
 
 describe('processWebhookDeliveryJob — log tidak memuat URL penuh (F-P1-08)', () => {
-  const originalFetch = global.fetch;
-
   afterEach(() => {
-    global.fetch = originalFetch;
     jest.clearAllMocks();
   });
 
@@ -50,7 +49,7 @@ describe('processWebhookDeliveryJob — log tidak memuat URL penuh (F-P1-08)', (
   it.each([500, 503, 404, 302])(
     'balasan %d: log memuat host tetapi TIDAK memuat path, query, atau userinfo',
     async (status) => {
-      global.fetch = jest.fn().mockResolvedValue({ ok: false, status }) as never;
+      (pinnedPost as jest.Mock).mockResolvedValue({ status });
 
       await expect(processWebhookDeliveryJob(jobFor(URL_WITH_SECRETS))).rejects.toThrow();
 
@@ -64,7 +63,7 @@ describe('processWebhookDeliveryJob — log tidak memuat URL penuh (F-P1-08)', (
   );
 
   it('pesan error yang dilempar (masuk log worker dan dead-letter) juga tidak memuat URL', async () => {
-    global.fetch = jest.fn().mockResolvedValue({ ok: false, status: 500 }) as never;
+    (pinnedPost as jest.Mock).mockResolvedValue({ status: 500 });
 
     const error = await processWebhookDeliveryJob(jobFor(URL_WITH_SECRETS)).catch((e: Error) => e);
 

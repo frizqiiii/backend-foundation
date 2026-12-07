@@ -120,6 +120,15 @@ untuk rincian teknis dan batasannya, buka dokumen yang disebutkan di tiap baris.
   diubah. Daftar juga tampil sebagai `enum` di OpenAPI.
 
 ### Keamanan
+- **Webhook: koneksi dikunci ke alamat yang divalidasi (anti DNS rebinding)** (F-P1-10, Medium): guard me-resolve hostname lalu
+  memeriksa IP-nya, tetapi `fetch` me-resolve LAGI saat connect. Pemilik domain (TTL 0) bisa menjawab IP publik saat
+  pengecekan dan `127.0.0.1`/`169.254.169.254` saat connect, sehingga guard lolos dan request tetap menuju alamat
+  internal. Pengiriman webhook kini memakai `node:http(s)` dengan `lookup` kustom (`shared/security/pinned-http.ts`):
+  alamat yang divalidasi adalah alamat yang disambung socket; hostname asli tetap dipakai untuk SNI/sertifikat TLS.
+  Tanpa dependensi baru, tanpa keep-alive, redirect tetap tidak diikuti. Belum tercakup: SSO issuer (`sso.service.ts`)
+  dan integrasi lain yang memakai `fetch` masih punya jeda pengecekan-ke-koneksi. Dampak: pengiriman webhook tidak lagi
+  memakai `fetch` (test yang mengganti `global.fetch` harus memakai seam `pinnedPost`); URL dengan userinfo
+  (`user:pass@host`) tidak lagi diteruskan sebagai kredensial.
 - **Log pengiriman webhook tidak lagi memuat URL penuh** (F-P1-08, Low): saat penerima membalas non-2xx, worker mencatat
   `url: data.url`. URL webhook sering membawa kredensial di path/query/userinfo (mis. `https://hooks.example.com/T0/B1/<token>`,
   `?token=...`), sehingga token pelanggan masuk ke log aplikasi dan sistem log terpusat. Kini hanya `host` yang dicatat

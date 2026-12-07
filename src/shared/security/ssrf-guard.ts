@@ -18,12 +18,13 @@ const dnsLookup = dns.promises.lookup;
  * 1. `WebhookService.register` — menolak URL berbahaya sedini
  *    mungkin, sebelum tersimpan ke database.
  * 2. `processWebhookDeliveryJob` — dicek ULANG tepat sebelum request
- *    terkirim. Ini BUKAN duplikasi yang sia-sia: resolusi DNS bisa
- *    berbeda antara waktu registrasi dan waktu pengiriman (DNS
- *    rebinding — domain publik yang valid saat didaftarkan diubah
- *    pemiliknya untuk resolve ke IP internal beberapa saat kemudian).
- *    Mengecek ulang di titik pemanggilan sesungguhnya menutup celah
- *    itu; mengecek hanya sekali di registrasi tidak cukup.
+ *    terkirim, karena resolusi DNS bisa berbeda antara waktu registrasi
+ *    dan waktu pengiriman. Pengecekan ulang ini SAJA belum cukup menutup
+ *    DNS rebinding: masih ada jeda antara pengecekan dan koneksi, tempat
+ *    klien HTTP me-resolve sendiri. Untuk webhook, jeda itu ditutup oleh
+ *    `pinned-http.ts` (F-P1-10), yang menyambung ke alamat hasil
+ *    `resolveSafeAddresses` yang sama. Jalur lain yang memakai guard ini
+ *    lalu `fetch` (mis. SSO issuer) masih punya jeda tersebut.
  */
 
 const ALLOWED_PROTOCOLS = new Set(['http:', 'https:']);
@@ -135,6 +136,40 @@ function isPrivateOrReservedIp(ip: string): boolean {
   return isIP(ip) === 6 ? isPrivateOrReservedIPv6(ip) : isPrivateOrReservedIPv4(ip);
 }
 
+/** Tolak literal IP (v4/v6) yang privat/reserved. Dipakai untuk URL yang hostname-nya sudah berupa IP. */
+export function assertSafeIpLiteral(ip: string): void {
+  if (isPrivateOrReservedIp(ip)) {
+    throw new BadRequestError('URL menunjuk ke alamat IP yang tidak diizinkan');
+  }
+}
+
+export interface ResolvedAddress {
+  address: string;
+  family: 4 | 6;
+}
+
+/**
+ * Resolve `hostname` dan kembalikan HANYA kalau SEMUA alamatnya aman. Hasil inilah yang harus dipakai untuk
+ * menyambung (lihat `pinned-http.ts`): memeriksa satu hasil DNS lalu membiarkan klien HTTP me-resolve lagi sendiri
+ * membuka celah DNS rebinding (TOCTOU) — jawaban kedua bisa berupa `127.0.0.1` atau `169.254.169.254`.
+ */
+export async function resolveSafeAddresses(hostname: string): Promise<ResolvedAddress[]> {
+  let addresses: Array<{ address: string; family?: number }>;
+  try {
+    addresses = await dnsLookup(hostname, { all: true });
+  } catch {
+    throw new BadRequestError('Hostname tidak bisa di-resolve');
+  }
+
+  if (addresses.length === 0 || addresses.some((a) => isPrivateOrReservedIp(a.address))) {
+    throw new BadRequestError('URL menunjuk ke alamat IP yang tidak diizinkan');
+  }
+  return addresses.map((a) => ({
+    address: a.address,
+    family: isIP(a.address) === 6 ? 6 : 4,
+  }));
+}
+
 /**
  * Validasi utama — lempar `BadRequestError` (bukan diam-diam
  * meloloskan) kalau URL memakai skema selain http(s), hostname-nya
@@ -164,20 +199,9 @@ export async function assertSafeOutboundUrl(rawUrl: string): Promise<void> {
   // Kalau hostname sudah berupa literal IP (bukan domain), tidak
   // perlu resolusi DNS — cek langsung.
   if (isIP(hostname)) {
-    if (isPrivateOrReservedIp(hostname)) {
-      throw new BadRequestError('URL menunjuk ke alamat IP yang tidak diizinkan');
-    }
+    assertSafeIpLiteral(hostname);
     return;
   }
 
-  let addresses: Array<{ address: string }>;
-  try {
-    addresses = await dnsLookup(hostname, { all: true });
-  } catch {
-    throw new BadRequestError('Hostname tidak bisa di-resolve');
-  }
-
-  if (addresses.length === 0 || addresses.some((a) => isPrivateOrReservedIp(a.address))) {
-    throw new BadRequestError('URL menunjuk ke alamat IP yang tidak diizinkan');
-  }
+  await resolveSafeAddresses(hostname);
 }

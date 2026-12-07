@@ -7,6 +7,7 @@ import { bullMQTelemetry } from '../observability/bullmq-telemetry';
 import { resilientCall } from '../reliability/resilient-call';
 import { WEBHOOK_DELIVERY_POLICY } from '../reliability/policies';
 import { assertSafeOutboundUrl } from '../security/ssrf-guard';
+import { pinnedPost } from '../security/pinned-http';
 
 export interface WebhookDeliveryJobData {
   webhookEndpointId: string;
@@ -107,11 +108,13 @@ export async function processWebhookDeliveryJob(data: WebhookDeliveryJobData): P
   // sendiri-sendiri.
   const destinationHost = new URL(data.url).host;
 
+  // F-P1-10: transport `pinnedPost` (bukan `fetch`) — alamat yang divalidasi guard adalah alamat yang disambung socket,
+  // jadi DNS rebinding antara pengecekan dan koneksi tidak mungkin. Redirect tidak pernah diikuti (F-P1-06): status
+  // 3xx dikembalikan apa adanya dan ditolak di bawah.
   const response = await resilientCall(
     `webhook.delivery:${destinationHost}`,
     (signal) =>
-      fetch(data.url, {
-        method: 'POST',
+      pinnedPost(data.url, {
         headers: {
           'Content-Type': 'application/json',
           'X-Webhook-Signature': signature,
@@ -121,10 +124,6 @@ export async function processWebhookDeliveryJob(data: WebhookDeliveryJobData): P
         },
         body,
         signal,
-        // F-P1-06: JANGAN ikuti redirect. `assertSafeOutboundUrl` hanya memeriksa URL awal; dengan
-        // `redirect: 'follow'` (default fetch) endpoint publik bisa membalas `302 -> http://169.254.169.254/...`
-        // dan server mengirim POST bertanda tangan ke alamat internal tanpa melewati guard.
-        redirect: 'manual',
       }),
     WEBHOOK_DELIVERY_POLICY
   );
@@ -139,7 +138,7 @@ export async function processWebhookDeliveryJob(data: WebhookDeliveryJobData): P
     );
   }
 
-  if (!response.ok) {
+  if (response.status < 200 || response.status >= 300) {
     logger.warn(
       // F-P1-08: hanya HOST, bukan `data.url` — path/query/userinfo URL webhook sering memuat kredensial
       // (mis. `https://hooks.example.com/T0/B1/<token>`, `?token=...`) yang tidak boleh masuk log.
