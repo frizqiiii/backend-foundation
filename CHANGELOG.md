@@ -120,6 +120,11 @@ untuk rincian teknis dan batasannya, buka dokumen yang disebutkan di tiap baris.
   diubah. Daftar juga tampil sebagai `enum` di OpenAPI.
 
 ### Keamanan
+- **Log pengiriman webhook tidak lagi memuat URL penuh** (F-P1-08, Low): saat penerima membalas non-2xx, worker mencatat
+  `url: data.url`. URL webhook sering membawa kredensial di path/query/userinfo (mis. `https://hooks.example.com/T0/B1/<token>`,
+  `?token=...`), sehingga token pelanggan masuk ke log aplikasi dan sistem log terpusat. Kini hanya `host` yang dicatat
+  (konsisten dengan label breaker per-host). Dampak: log tidak lagi menunjukkan path endpoint; `webhookEndpointId` tetap
+  ada untuk menelusuri endpoint-nya.
 - **SSRF guard: rentang CGNAT dan IPv6 pembungkus IPv4 kini ditolak** (F-P1-07, Low-Medium): guard hanya memblokir
   rentang privat klasik, sehingga `100.64.0.0/10` (CGNAT, dipakai Tailscale dan jaringan internal sebagian cloud),
   `192.0.0.0/24` dan `198.18.0.0/15` lolos. Untuk IPv6, parser lama hanya membaca grup pertama sehingga alamat yang

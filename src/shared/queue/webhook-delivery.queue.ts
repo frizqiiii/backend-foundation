@@ -141,7 +141,9 @@ export async function processWebhookDeliveryJob(data: WebhookDeliveryJobData): P
 
   if (!response.ok) {
     logger.warn(
-      { webhookEndpointId: data.webhookEndpointId, status: response.status, url: data.url },
+      // F-P1-08: hanya HOST, bukan `data.url` — path/query/userinfo URL webhook sering memuat kredensial
+      // (mis. `https://hooks.example.com/T0/B1/<token>`, `?token=...`) yang tidak boleh masuk log.
+      { webhookEndpointId: data.webhookEndpointId, status: response.status, host: destinationHost },
       'Webhook delivery gagal — akan di-retry otomatis oleh BullMQ (lihat defaultJobOptions)'
     );
     // Melempar error SENGAJA — inilah yang membuat BullMQ menganggap
