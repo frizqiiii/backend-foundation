@@ -45,7 +45,14 @@ describe('getPermissionsForRole', () => {
     }
   });
 
-  it('USER mendapat daftar minimal (3 permission dasar saja)', () => {
-    expect(getPermissionsForRole('USER')).toEqual(['event.read', 'product.read', 'upload.create']);
+  it('USER mendapat daftar minimal (dasar + scope mengelola upload dan webhook MILIK SENDIRI, F-P1-13)', () => {
+    expect(getPermissionsForRole('USER')).toEqual([
+      'event.read',
+      'product.read',
+      'upload.create',
+      'upload.read',
+      'upload.delete',
+      'webhook.manage',
+    ]);
   });
 });

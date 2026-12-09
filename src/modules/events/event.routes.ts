@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { prisma } from '../../shared/config/database';
 import { asyncHandler } from '../../shared/middlewares/async-handler';
 import { authMiddleware } from '../../shared/middlewares/auth.middleware';
+import { requireApiKeyScope } from '../../shared/middlewares/api-key-scope.middleware';
 import { requirePermission } from '../../shared/middlewares/permission.middleware';
 import { EventRepository } from './event.repository';
 import { EventService } from './event.service';
@@ -52,5 +53,15 @@ eventRouter.post(
 // Update/delete terbuka untuk siapa pun yang login — otorisasi
 // kepemilikan (pemilik event ATAU admin) ditegakkan di EventService,
 // bukan di sini, karena butuh tahu data event spesifiknya dulu.
-eventRouter.patch('/:id', authMiddleware, asyncHandler(eventController.update));
-eventRouter.delete('/:id', authMiddleware, asyncHandler(eventController.remove));
+eventRouter.patch(
+  '/:id',
+  authMiddleware,
+  requireApiKeyScope('event.update'),
+  asyncHandler(eventController.update)
+);
+eventRouter.delete(
+  '/:id',
+  authMiddleware,
+  requireApiKeyScope('event.delete'),
+  asyncHandler(eventController.remove)
+);

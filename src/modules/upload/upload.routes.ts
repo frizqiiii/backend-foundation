@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { prisma } from '../../shared/config/database';
 import { asyncHandler } from '../../shared/middlewares/async-handler';
 import { authMiddleware } from '../../shared/middlewares/auth.middleware';
+import { requireApiKeyScope } from '../../shared/middlewares/api-key-scope.middleware';
 import { requireUploadInModeratorScope } from '../../shared/middlewares/upload-scope.middleware';
 import { upload } from '../../shared/middlewares/upload.middleware';
 import { UploadRepository } from './upload.repository';
@@ -41,6 +42,7 @@ uploadRouter.post(
 uploadRouter.get(
   '/:id',
   authMiddleware,
+  requireApiKeyScope('upload.read'),
   requireUploadInModeratorScope,
   asyncHandler(uploadController.getById)
 );
@@ -49,6 +51,7 @@ uploadRouter.get(
 uploadRouter.delete(
   '/:id',
   authMiddleware,
+  requireApiKeyScope('upload.delete'),
   requireUploadInModeratorScope,
   asyncHandler(uploadController.remove)
 );

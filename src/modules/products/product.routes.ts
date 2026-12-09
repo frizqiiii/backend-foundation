@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { prisma, prismaRead } from '../../shared/config/database';
 import { asyncHandler } from '../../shared/middlewares/async-handler';
 import { authMiddleware } from '../../shared/middlewares/auth.middleware';
+import { requireApiKeyScope } from '../../shared/middlewares/api-key-scope.middleware';
 import { ProductRepository } from './product.repository';
 import { ProductService } from './product.service';
 import { ProductController } from './product.controller';
@@ -28,14 +29,29 @@ productRouter.get('/', asyncHandler(productController.findAll));
 
 // Rute terproteksi — hanya user yang login yang bisa membuat produk.
 // authMiddleware mengisi req.user, dipakai Controller untuk userId.
-productRouter.post('/', authMiddleware, asyncHandler(productController.create));
+productRouter.post(
+  '/',
+  authMiddleware,
+  requireApiKeyScope('product.create'),
+  asyncHandler(productController.create)
+);
 
 // Upgrade kategori produk (#4) — otorisasi kepemilikan (pemilik ATAU
 // admin) dan seluruh validasi bisnis ditegakkan di ProductService,
 // bukan di sini; authMiddleware hanya memastikan requester dikenal.
-productRouter.patch('/:id/upgrade', authMiddleware, asyncHandler(productController.upgrade));
+productRouter.patch(
+  '/:id/upgrade',
+  authMiddleware,
+  requireApiKeyScope('product.update'),
+  asyncHandler(productController.upgrade)
+);
 
 // Soft delete (Phase 3) — otorisasi kepemilikan (pemilik ATAU
 // requester dengan `product.moderate`) ditegakkan di
 // `ProductService.deleteProduct`, sama seperti upgrade di atas.
-productRouter.delete('/:id', authMiddleware, asyncHandler(productController.remove));
+productRouter.delete(
+  '/:id',
+  authMiddleware,
+  requireApiKeyScope('product.delete'),
+  asyncHandler(productController.remove)
+);

@@ -120,6 +120,16 @@ untuk rincian teknis dan batasannya, buka dokumen yang disebutkan di tiap baris.
   diubah. Daftar juga tampil sebagai `enum` di OpenAPI.
 
 ### Keamanan
+- **Scope API key kini ditegakkan di rute produk, event, webhook dan upload** (F-P1-13, Medium): `POST /products`,
+  `PATCH /products/:id/upgrade`, `DELETE /products/:id`, `PATCH|DELETE /events/:id`, `POST|GET|DELETE /webhooks` dan
+  `GET|DELETE /upload/:id` hanya dijaga `authMiddleware`, sehingga key ber-scope sempit (mis. hanya `event.read`) bisa
+  menulis, menghapus, dan mendaftarkan webhook dengan hak penuh pemiliknya. Middleware baru `requireApiKeyScope(permission)`
+  hanya memeriksa scope key; sesi JWT tidak berubah (rute ini sengaja terbuka untuk semua role, jadi `requirePermission`
+  tidak dipakai agar USER tetap bisa membuat webhook). Permission baru: `product.delete`, `upload.read`, `upload.delete`,
+  `webhook.manage`. **Dampak pada key yang sudah ada:** scope disimpan eksplisit saat key dibuat, jadi key lama TIDAK punya
+  scope baru itu dan akan 403 di `DELETE /products/:id`, `GET|DELETE /upload/:id` dan seluruh `/webhooks`; buat key baru
+  (atau cabut-ulang) untuk klien yang memakainya. Key milik role USER tidak bisa memegang `product.create|update|delete`
+  (USER memang tidak punya permission itu); JWT USER tidak berubah.
 - **Rute kredensial dan akun kini hanya untuk sesi login (JWT), bukan API key** (F-P1-12, Medium): scope API key hanya
   ditegakkan `requirePermission`, sedangkan `POST/GET/DELETE /api-keys`, `POST /auth/mfa/setup|confirm|disable`,
   `GET/DELETE /auth/sessions`, `DELETE /auth/sessions/:id`, `GET /auth/login-history`, dan `POST /users/me/erasure` hanya

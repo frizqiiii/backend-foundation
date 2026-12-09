@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { asyncHandler } from '../../shared/middlewares/async-handler';
 import { authMiddleware } from '../../shared/middlewares/auth.middleware';
+import { requireApiKeyScope } from '../../shared/middlewares/api-key-scope.middleware';
 import { idempotencyMiddleware } from '../../shared/reliability/idempotency.middleware';
 import { webhookService } from './webhook.instance';
 import { WebhookController } from './webhook.controller';
@@ -20,10 +21,21 @@ export const webhookRouter = Router();
 webhookRouter.post(
   '/',
   authMiddleware,
+  requireApiKeyScope('webhook.manage'),
   idempotencyMiddleware({ scope: 'webhooks.create' }),
   asyncHandler(webhookController.create)
 );
-webhookRouter.get('/', authMiddleware, asyncHandler(webhookController.list));
-webhookRouter.delete('/:id', authMiddleware, asyncHandler(webhookController.revoke));
+webhookRouter.get(
+  '/',
+  authMiddleware,
+  requireApiKeyScope('webhook.manage'),
+  asyncHandler(webhookController.list)
+);
+webhookRouter.delete(
+  '/:id',
+  authMiddleware,
+  requireApiKeyScope('webhook.manage'),
+  asyncHandler(webhookController.revoke)
+);
 
 export { webhookService };

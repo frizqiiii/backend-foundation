@@ -147,6 +147,14 @@ firewall, CORS, cron backup, SSL auto-renewal).
   ber-scope sempit bisa mencetak key baru yang mewarisi seluruh
   permission role pemilik. `PATCH /api-keys/:id/rate-limit-override`
   tidak termasuk (sudah dijaga `requirePermission('api-key.manage')`).
+- **F-P1-13 — scope di rute sumber daya.** Produk (`POST /`, `PATCH /:id/upgrade`,
+  `DELETE /:id`), event (`PATCH|DELETE /:id`), webhook (`POST|GET|DELETE`) dan
+  upload (`GET|DELETE /:id`) dijaga `requireApiKeyScope(permission)`: key harus
+  membawa `product.create|update|delete`, `event.update|delete`,
+  `webhook.manage`, atau `upload.read|delete`. Sesi JWT tidak terpengaruh
+  (otorisasi kepemilikan tetap di Service). Key yang dibuat SEBELUM perbaikan ini
+  menyimpan scope lama dan tidak punya `product.delete`, `upload.read|delete`,
+  `webhook.manage`; buat key baru untuk klien yang membutuhkannya.
 
 ### Belum ditegakkan di Phase 12 ini (disengaja, lihat juga OWASP ASVS checklist)
 
@@ -162,11 +170,6 @@ firewall, CORS, cron backup, SSL auto-renewal).
   MFA/recovery — endpoint `/auth/mfa/*` mengikuti rate limit umum
   `authRateLimiter` (lihat `app.ts`), belum ada limit KHUSUS per
   percobaan kode yang lebih ketat.
-- **Scope API key tidak ditegakkan di rute sumber daya yang hanya dijaga
-  `authMiddleware`** (produk `POST /`, `PATCH /:id/upgrade`, `DELETE /:id`;
-  event `PATCH`/`DELETE /:id`; webhook `POST/GET/DELETE`; upload `GET/DELETE
-  /:id`): key ber-scope sempit tetap bisa memakai rute-rute itu atas sumber
-  daya milik pemiliknya. Keputusan desain terbuka (F-P1-13), bukan diterima.
 - **API key tidak mendukung IP allowlist / scoping per-endpoint** di
   luar `scopes` berbasis permission — fitur granular tambahan untuk
   fase berikutnya kalau dibutuhkan.
