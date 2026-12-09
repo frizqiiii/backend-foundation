@@ -120,6 +120,13 @@ untuk rincian teknis dan batasannya, buka dokumen yang disebutkan di tiap baris.
   diubah. Daftar juga tampil sebagai `enum` di OpenAPI.
 
 ### Keamanan
+- **Gate audit dependensi: GHSA-2756-j7rr-9464 (unzipper) ditinjau dan diterima** (A-01, Info untuk eksploit, tetapi
+  `npm run audit:check` gagal di CI): advisory Zip Slip `unzipper <=0.12.3` muncul lewat `exceljs` 4.4.0. exceljs 4.4.0
+  adalah rilis terbaru dan mengikat `unzipper ^0.10`, jadi upgrade bukan jalan keluar. Di exceljs, unzipper hanya di-require
+  oleh pembaca XLSX streaming (`lib/stream/xlsx/workbook-reader.js`, tanpa `Extract`/`Open`), dan aplikasi hanya MENULIS
+  XLSX (`src/shared/utils/export.ts`: `writeBuffer`). Dicatat di `scripts/npm-audit-allowlist.json` dengan alasan teknis
+  dan `reviewBy` 2027-03-01. Spec baru `exceljs-write-only.spec.ts` gagal kalau kode di `src/` mulai membaca XLSX, supaya
+  allowlist ditinjau ulang. Tidak ada perubahan perilaku aplikasi.
 - **Upload: field teks multipart kini dibatasi** (F-P1-15, Low-Medium): multer hanya membatasi `fileSize`, sedangkan
   jumlah dan ukuran field teks tidak dibatasi dan semuanya ditahan di memori. Satu request terautentikasi dengan 200 field
   x 900KB (~176MB) sebelumnya diterima penuh (terbukti dengan multer sungguhan). Batas baru di `upload.middleware.ts`:
