@@ -11,6 +11,12 @@ const unauthorized = errorResponse(
  * Self-service sepenuhnya — tidak ada endpoint admin "buat API key
  * untuk user lain" di fase ini.
  */
+// F-P1-12 — manajemen API key hanya untuk sesi login (JWT); API key apa pun scope-nya ditolak.
+const jwtOnly = errorResponse(
+  'Dipanggil dengan API key — endpoint ini hanya untuk sesi login (JWT)',
+  'Endpoint ini hanya bisa diakses dengan login (JWT), bukan API key'
+);
+
 export const apiKeysPaths = {
   '/api-keys': {
     post: {
@@ -78,6 +84,7 @@ export const apiKeysPaths = {
           'Scope yang diminta melebihi izin role Anda'
         ),
         '401': unauthorized,
+        '403': jwtOnly,
         '422': validationErrorResponse,
         '500': serverErrorResponse,
       },
@@ -119,6 +126,7 @@ export const apiKeysPaths = {
           },
         },
         '401': unauthorized,
+        '403': jwtOnly,
         '500': serverErrorResponse,
       },
     },
@@ -148,6 +156,7 @@ export const apiKeysPaths = {
           },
         },
         '401': unauthorized,
+        '403': jwtOnly,
         '404': errorResponse(
           'API key tidak ditemukan atau bukan milik user ini',
           'API key tidak ditemukan'

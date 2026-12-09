@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { prisma } from '../../shared/config/database';
 import { asyncHandler } from '../../shared/middlewares/async-handler';
 import { authMiddleware } from '../../shared/middlewares/auth.middleware';
+import { requireJwtAuth } from '../../shared/middlewares/jwt-only.middleware';
 import { requirePermission } from '../../shared/middlewares/permission.middleware';
 import {
   requireTargetUserInTenantScope,
@@ -73,7 +74,12 @@ userRouter.delete(
 // Fase 2 (Data retention & GDPR erasure) — self-service, TIDAK PERNAH
 // menerima id dari luar (selalu `req.user`), konfirmasi password
 // wajib (lihat `PrivacyService.requestSelfErasure`).
-userRouter.post('/me/erasure', authMiddleware, asyncHandler(privacyController.eraseSelf));
+userRouter.post(
+  '/me/erasure',
+  authMiddleware,
+  requireJwtAuth,
+  asyncHandler(privacyController.eraseSelf)
+);
 
 // Admin-triggered — permission SAMA dengan `remove`/`list` di atas
 // (`user.manage`), dipakai juga oleh job retensi otomatis (lewat

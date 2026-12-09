@@ -3,6 +3,7 @@ import { prisma } from '../../shared/config/database';
 import { asyncHandler } from '../../shared/middlewares/async-handler';
 import { authMiddleware } from '../../shared/middlewares/auth.middleware';
 import { requirePermission } from '../../shared/middlewares/permission.middleware';
+import { requireJwtAuth } from '../../shared/middlewares/jwt-only.middleware';
 import { ApiKeyRepository } from './api-key.repository';
 import { ApiKeyService } from './api-key.service';
 import { ApiKeyController } from './api-key.controller';
@@ -18,10 +19,12 @@ export const apiKeyRouter = Router();
 
 // Seluruh endpoint self-service (lihat komentar `ApiKeyController`) —
 // hanya butuh `authMiddleware`, tidak ada permission khusus, sama pola
-// dengan `/auth/mfa/*` dan `/auth/sessions`.
-apiKeyRouter.post('/', authMiddleware, asyncHandler(apiKeyController.create));
-apiKeyRouter.get('/', authMiddleware, asyncHandler(apiKeyController.list));
-apiKeyRouter.delete('/:id', authMiddleware, asyncHandler(apiKeyController.revoke));
+// dengan `/auth/mfa/*` dan `/auth/sessions`. F-P1-12: HANYA untuk sesi login
+// (`requireJwtAuth`); API key tidak boleh mengelola API key (mis. mencetak key
+// baru yang lebih kuat dari scope-nya sendiri).
+apiKeyRouter.post('/', authMiddleware, requireJwtAuth, asyncHandler(apiKeyController.create));
+apiKeyRouter.get('/', authMiddleware, requireJwtAuth, asyncHandler(apiKeyController.list));
+apiKeyRouter.delete('/:id', authMiddleware, requireJwtAuth, asyncHandler(apiKeyController.revoke));
 // T4 — admin, permission `api-key.manage`, BEDA dari tiga di atas:
 // menjangkau key milik user MANA PUN, bukan cuma milik sendiri.
 apiKeyRouter.patch(

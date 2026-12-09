@@ -3,6 +3,7 @@ import { prisma } from '../../shared/config/database';
 import { asyncHandler } from '../../shared/middlewares/async-handler';
 import { authMiddleware } from '../../shared/middlewares/auth.middleware';
 import { requirePermission } from '../../shared/middlewares/permission.middleware';
+import { requireJwtAuth } from '../../shared/middlewares/jwt-only.middleware';
 import { requirePlatformAdmin } from '../../shared/middlewares/platform-admin.middleware';
 import {
   requireTargetUserInTenantScope,
@@ -101,21 +102,51 @@ authRouter.post('/logout', authMiddleware, asyncHandler(authController.logout));
 // Phase 12 — pengaturan MFA akun SENDIRI (`req.user.id`), tidak ada
 // permission khusus di luar sekadar sudah login, sama pola dengan
 // `/sessions` di bawah.
-authRouter.post('/mfa/setup', authMiddleware, asyncHandler(mfaController.setup));
-authRouter.post('/mfa/confirm', authMiddleware, asyncHandler(mfaController.confirm));
-authRouter.post('/mfa/disable', authMiddleware, asyncHandler(mfaController.disable));
+authRouter.post('/mfa/setup', authMiddleware, requireJwtAuth, asyncHandler(mfaController.setup));
+authRouter.post(
+  '/mfa/confirm',
+  authMiddleware,
+  requireJwtAuth,
+  asyncHandler(mfaController.confirm)
+);
+authRouter.post(
+  '/mfa/disable',
+  authMiddleware,
+  requireJwtAuth,
+  asyncHandler(mfaController.disable)
+);
 
 // Phase 7 — session management & login history, semuanya beroperasi
 // pada milik SENDIRI (`req.user.id`), tidak butuh permission khusus
 // di luar sekadar sudah login.
-authRouter.get('/sessions', authMiddleware, asyncHandler(authController.listSessions));
-authRouter.delete('/sessions/:id', authMiddleware, asyncHandler(authController.revokeSession));
+authRouter.get(
+  '/sessions',
+  authMiddleware,
+  requireJwtAuth,
+  asyncHandler(authController.listSessions)
+);
+authRouter.delete(
+  '/sessions/:id',
+  authMiddleware,
+  requireJwtAuth,
+  asyncHandler(authController.revokeSession)
+);
 // Phase 6 upgrade — "Logout All Devices". Didaftarkan SETELAH
 // `/sessions/:id` (urutan tidak masalah di Express untuk method
 // berbeda seperti ini, tapi tetap dikelompokkan berdekatan untuk
 // keterbacaan: keduanya sama-sama varian "cabut sesi").
-authRouter.delete('/sessions', authMiddleware, asyncHandler(authController.revokeAllSessions));
-authRouter.get('/login-history', authMiddleware, asyncHandler(authController.loginHistory));
+authRouter.delete(
+  '/sessions',
+  authMiddleware,
+  requireJwtAuth,
+  asyncHandler(authController.revokeAllSessions)
+);
+authRouter.get(
+  '/login-history',
+  authMiddleware,
+  requireJwtAuth,
+  asyncHandler(authController.loginHistory)
+);
 
 // Phase 9 upgrade — admin melihat riwayat login user LAIN. Ditaruh di
 // bawah prefix `/admin/` (bukan sekadar `requirePermission` di rute

@@ -139,7 +139,14 @@ firewall, CORS, cron backup, SSL auto-renewal).
   DAN scope key itu sendiri.
 - Self-service penuh — `POST/GET /api-keys`, `DELETE /api-keys/:id`,
   semua beroperasi atas `req.user.id`, tidak ada endpoint admin untuk
-  mengelola API key user lain di fase ini.
+  mengelola API key user lain di fase ini. **F-P1-12:** endpoint ini
+  (dan `/auth/mfa/*`, `/auth/sessions*`, `/auth/login-history`,
+  `POST /users/me/erasure`) HANYA untuk sesi login (JWT):
+  `requireJwtAuth` menolak API key apa pun scope-nya dengan 403.
+  Sebelumnya hanya `authMiddleware` yang menjaganya, sehingga key
+  ber-scope sempit bisa mencetak key baru yang mewarisi seluruh
+  permission role pemilik. `PATCH /api-keys/:id/rate-limit-override`
+  tidak termasuk (sudah dijaga `requirePermission('api-key.manage')`).
 
 ### Belum ditegakkan di Phase 12 ini (disengaja, lihat juga OWASP ASVS checklist)
 
@@ -155,6 +162,11 @@ firewall, CORS, cron backup, SSL auto-renewal).
   MFA/recovery — endpoint `/auth/mfa/*` mengikuti rate limit umum
   `authRateLimiter` (lihat `app.ts`), belum ada limit KHUSUS per
   percobaan kode yang lebih ketat.
+- **Scope API key tidak ditegakkan di rute sumber daya yang hanya dijaga
+  `authMiddleware`** (produk `POST /`, `PATCH /:id/upgrade`, `DELETE /:id`;
+  event `PATCH`/`DELETE /:id`; webhook `POST/GET/DELETE`; upload `GET/DELETE
+  /:id`): key ber-scope sempit tetap bisa memakai rute-rute itu atas sumber
+  daya milik pemiliknya. Keputusan desain terbuka (F-P1-13), bukan diterima.
 - **API key tidak mendukung IP allowlist / scoping per-endpoint** di
   luar `scopes` berbasis permission — fitur granular tambahan untuk
   fase berikutnya kalau dibutuhkan.

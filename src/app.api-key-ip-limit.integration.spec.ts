@@ -104,9 +104,12 @@ function buildApp(): Application {
   return app;
 }
 
-/** Endpoint ber-`authMiddleware` (daftar API key milik user) — dipakai untuk trafik ber-key. */
+/**
+ * Endpoint ber-`authMiddleware` yang bisa dijangkau API key (profil user) — dipakai untuk trafik ber-key. Sebelum F-P1-12
+ * memakai `GET /api-keys`, yang kini khusus sesi login (JWT) dan menolak API key dengan 403.
+ */
 function keyed(app: Application, key: string): request.Test {
-  return request(app).get('/api/v1/api-keys').set('Authorization', `Bearer ${key}`);
+  return request(app).get('/api/v1/users/me').set('Authorization', `Bearer ${key}`);
 }
 
 /** Path publik (tanpa `authMiddleware`) — 404 biasa, tapi tetap melewati limiter per-IP. */

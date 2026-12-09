@@ -120,6 +120,17 @@ untuk rincian teknis dan batasannya, buka dokumen yang disebutkan di tiap baris.
   diubah. Daftar juga tampil sebagai `enum` di OpenAPI.
 
 ### Keamanan
+- **Rute kredensial dan akun kini hanya untuk sesi login (JWT), bukan API key** (F-P1-12, Medium): scope API key hanya
+  ditegakkan `requirePermission`, sedangkan `POST/GET/DELETE /api-keys`, `POST /auth/mfa/setup|confirm|disable`,
+  `GET/DELETE /auth/sessions`, `DELETE /auth/sessions/:id`, `GET /auth/login-history`, dan `POST /users/me/erasure` hanya
+  dijaga `authMiddleware`. Key ber-scope sempit (mis. hanya `event.read`) lolos ke rute itu dengan hak penuh pemiliknya:
+  `POST /api-keys` tanpa `scopes` mencetak key BARU dengan seluruh permission role pemilik (terbukti: 19 permission,
+  termasuk `user.manage`, `tenant.manage`, `sso.manage`, `api-key.manage`), dan key baru itu tidak ikut tercabut saat key
+  aslinya dicabut. `mfa/setup` dan `DELETE /auth/sessions` juga terbukti sampai ke efek. Middleware baru `requireJwtAuth`
+  menolak API key apa pun scope-nya dengan 403 (penolakan per jenis autentikasi, bukan per scope). Dampak: klien yang
+  memakai API key untuk mengelola key sendiri (mis. rotasi otomatis di CI) kini ditolak; gunakan sesi login. Belum
+  tercakup: rute sumber daya (produk, event, webhook, upload) yang juga tidak menegakkan scope key (F-P1-13, butuh
+  keputusan desain).
 - **SSO: koneksi `openid-client` dikunci ke alamat yang divalidasi (anti DNS rebinding)** (F-P1-11, Low): guard `issuerUrl`
   (temuan S2) me-resolve DNS sendiri lalu `openid-client` me-resolve LAGI saat connect, jadi pemilik domain (TTL 0) bisa
   menjawab IP publik saat dicek dan `127.0.0.1`/`169.254.169.254` saat connect. `sso-http.ts` memasang
