@@ -66,3 +66,19 @@ export function matchesFileSignature(buffer: Buffer, mimetype: string): boolean 
 
   return true;
 }
+
+const EXTENSIONS: Record<string, string> = {
+  'image/jpeg': '.jpg',
+  'image/png': '.png',
+  'image/gif': '.gif',
+  'image/webp': '.webp',
+  'application/pdf': '.pdf',
+};
+
+/**
+ * Ekstensi aman untuk tipe yang SUDAH lolos `matchesFileSignature` (F-P1-14). Tipe di luar daftar mengembalikan string
+ * kosong (fail-closed: tanpa ekstensi, bukan ekstensi dari klien).
+ */
+export function extensionForMimetype(mimetype: string): string {
+  return EXTENSIONS[mimetype] ?? '';
+}

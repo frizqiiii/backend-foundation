@@ -120,6 +120,14 @@ untuk rincian teknis dan batasannya, buka dokumen yang disebutkan di tiap baris.
   diubah. Daftar juga tampil sebagai `enum` di OpenAPI.
 
 ### Keamanan
+- **Upload: ekstensi key penyimpanan berasal dari tipe tervalidasi, bukan nama file client** (F-P1-14, Medium): key
+  dibentuk `uploads/<uuid>` + `path.extname(originalname)`. File ber-magic PNG bernama `evil.html` tersimpan sebagai
+  `.html`; provider lokal (`OBJECT_STORAGE_PROVIDER=local`, untuk development) menyajikan Content-Type dari ekstensi,
+  sehingga file itu tampil sebagai `text/html` dan `<script>` di dalamnya dieksekusi browser pada origin aplikasi
+  (terbukti dengan service + provider lokal + `express.static` sungguhan). Kini ekstensi dipetakan dari mimetype yang
+  sudah lolos validasi magic bytes (`.jpg/.png/.gif/.webp/.pdf`); nama asli tetap disimpan hanya sebagai metadata. Untuk
+  S3 dampaknya lebih kecil (ContentType diset eksplisit), tapi key yang dikendalikan client tetap dihapus. File lama
+  yang sudah tersimpan dengan ekstensi bermasalah TIDAK diubah.
 - **Scope API key kini ditegakkan di rute produk, event, webhook dan upload** (F-P1-13, Medium): `POST /products`,
   `PATCH /products/:id/upgrade`, `DELETE /products/:id`, `PATCH|DELETE /events/:id`, `POST|GET|DELETE /webhooks` dan
   `GET|DELETE /upload/:id` hanya dijaga `authMiddleware`, sehingga key ber-scope sempit (mis. hanya `event.read`) bisa
