@@ -120,6 +120,13 @@ untuk rincian teknis dan batasannya, buka dokumen yang disebutkan di tiap baris.
   diubah. Daftar juga tampil sebagai `enum` di OpenAPI.
 
 ### Keamanan
+- **Upload: nama file non-ASCII tidak lagi menjadi mojibake** (F-P1-18, masalah ketepatan data, bukan keamanan): multer
+  membaca parameter header (nama file) sebagai latin1 secara default, jadi `café-日本語.png` tersimpan sebagai
+  `cafÃ©-æ¥æ¬èª.png` (terbukti dengan multer sungguhan; nama ASCII tidak terpengaruh). Kini `upload.middleware.ts` memakai
+  `defParamCharset: 'utf8'` (opsi native multer 2.x, tanpa dependensi baru; tipenya diperluas lokal karena belum ada di
+  `@types/multer`). Trade-off: klien lama yang mengirim nama file mentah berenkode latin1 (bukan UTF-8) akan terbaca
+  salah; browser modern, curl, dan HTTP client umum mengirim UTF-8. Nama yang sudah tersimpan sebagai mojibake TIDAK
+  diperbaiki otomatis.
 - **Provider lokal: header keamanan untuk file upload** (F-P1-17, Low, defense-in-depth): rute `/local-uploads`
   (`OBJECT_STORAGE_PROVIDER=local`, hanya development) menyajikan file upload user lewat `express.static` tanpa header
   khusus. Kini setiap file membawa `X-Content-Type-Options: nosniff` dan `Content-Security-Policy: default-src 'none';

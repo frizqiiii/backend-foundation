@@ -31,8 +31,12 @@ const ALLOWED_MIME_TYPES = new Set([
  */
 const storage = multer.memoryStorage();
 
-export const upload = multer({
+// `defParamCharset` didukung multer >= 1.4.5 / busboy 1.x tetapi belum ada di `@types/multer`.
+const uploadOptions: multer.Options & { defParamCharset: 'utf8' } = {
   storage,
+  // F-P1-18 — multer/busboy membaca parameter header (nama file) sebagai latin1 secara default, sehingga nama UTF-8
+  // seperti `café-日本語.png` tersimpan sebagai mojibake (`cafÃ©-...`). Browser modern dan curl mengirim UTF-8 mentah.
+  defParamCharset: 'utf8',
   limits: {
     fileSize: MAX_FILE_SIZE_BYTES,
     // F-P1-15 — SEBELUM ini hanya `fileSize` yang dibatasi; jumlah/ukuran FIELD teks tidak, dan multer menahan semuanya
@@ -51,4 +55,6 @@ export const upload = multer({
     }
     callback(null, true);
   },
-});
+};
+
+export const upload = multer(uploadOptions);
