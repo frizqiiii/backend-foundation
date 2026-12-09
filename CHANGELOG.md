@@ -77,6 +77,12 @@ untuk rincian teknis dan batasannya, buka dokumen yang disebutkan di tiap baris.
   `product.upgraded`, `product.deleted`, `event.created`, `event.updated`, dan `event.deleted`. Payload sama dengan
   response API (untuk event hapus hanya `{ id }`). Konstanta di `src/modules/webhooks/webhook.events.ts`.
 
+- **Dokumentasi direkonsiliasi dengan implementasi** (2026-12-09): `docs/owasp-asvs-checklist.md` butir 1.9 kini
+  menyebut RLS di 5 tabel (sebelumnya "BELUM row-level security"), menambah baris 4.4, 4.5 dan bagian V12 (upload dan
+  SSRF); `docs/tenant-migration-strategy.md` mendapat catatan pembaruan RLS; `PRODUCTION_ROADMAP.md` dan
+  `PRODUCTION_CHECKLIST.md` (legacy, semula hampir semua `[ ]`) disesuaikan; dokumen baru
+  `docs/p1-security-hardening-status.md` memuat status F-P1-01 sampai F-P1-18 dan catatan deploy.
+
 ### Diubah
 - **Mutation testing mingguan dibatasi 2 proses** (#110, `.github/workflows/mutation.yml`): `npx stryker run
   --concurrency 2`, `timeout-minutes: 150`. Run dengan 4 proses kehabisan memori (`avail` di bawah 1 GB lalu satu proses
