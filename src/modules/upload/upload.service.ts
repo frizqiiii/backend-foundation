@@ -5,6 +5,7 @@ import type { RoleName } from '../../shared/types/role';
 import { ForbiddenError, NotFoundError, BadRequestError } from '../../shared/utils/http-error';
 import { hasPermission } from '../../shared/security/permissions';
 import { extensionForMimetype, matchesFileSignature } from '../../shared/security/file-signature';
+import { sanitizeOriginalName } from '../../shared/security/file-name';
 
 export interface UploadedFileDto {
   id: string;
@@ -89,7 +90,7 @@ export class UploadService {
     const record = await this.uploadRepository.create({
       key,
       url,
-      originalName: file.originalname,
+      originalName: sanitizeOriginalName(file.originalname),
       mimetype: file.mimetype,
       sizeBytes: file.buffer.length,
       userId,

@@ -93,6 +93,19 @@ export function errorHandler(err: unknown, req: Request, res: Response, _next: N
     return;
   }
 
+  /**
+   * F-P1-16 — busboy (di bawah multer) melempar `Error` biasa `Malformed part header` untuk header bagian multipart yang
+   * rusak, mis. nama file berisi karakter kontrol atau header terlalu besar. Itu kesalahan client (400), bukan 500.
+   * Dipetakan lewat pesan yang SUDAH dibuktikan saja, supaya error tak terduga lain tetap 500.
+   */
+  if (err instanceof Error && err.message === 'Malformed part header') {
+    res.status(400).json({
+      success: false,
+      message: translateMessage(`Upload gagal: ${err.message}`, locale),
+    });
+    return;
+  }
+
   const bodyParserError = getBodyParserError(err);
   if (bodyParserError) {
     res.status(bodyParserError.status).json({

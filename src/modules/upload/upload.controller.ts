@@ -4,6 +4,7 @@ import type { ActivityService } from '../activity/activity.service';
 import { BadRequestError, UnauthorizedError } from '../../shared/utils/http-error';
 import { sendSuccess } from '../../shared/utils/response';
 import { getClientIp, getUserAgent } from '../../shared/utils/request-context';
+import { sanitizeOriginalName } from '../../shared/security/file-name';
 
 /**
  * Controller Layer modul `upload` — HANYA HTTP concerns. `req.file`
@@ -37,10 +38,12 @@ export class UploadController {
       req.user.id
     );
 
+    // F-P1-16 — log memakai nama yang SUDAH dibersihkan (fungsi yang sama dengan yang dipakai service), bukan mentah.
+    const safeName = sanitizeOriginalName(req.file.originalname);
     await this.activityService.logFileUpload(
-      `User mengupload file "${req.file.originalname}"`,
+      `User mengupload file "${safeName}"`,
       { userId: req.user.id, ipAddress: getClientIp(req), userAgent: getUserAgent(req) },
-      { originalname: req.file.originalname, mimetype: req.file.mimetype, sizeBytes: req.file.size }
+      { originalname: safeName, mimetype: req.file.mimetype, sizeBytes: req.file.size }
     );
 
     sendSuccess(res, 201, 'File berhasil diupload', result);

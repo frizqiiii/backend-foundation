@@ -120,6 +120,16 @@ untuk rincian teknis dan batasannya, buka dokumen yang disebutkan di tiap baris.
   diubah. Daftar juga tampil sebagai `enum` di OpenAPI.
 
 ### Keamanan
+- **Upload: nama file asli dibersihkan dan header multipart rusak dibalas 400** (F-P1-16, Low): `originalname` dari client
+  disimpan, masuk deskripsi log aktivitas, dan dikembalikan apa adanya. Terbukti dengan multer sungguhan: nama sampai
+  ~16KB diterima dan disimpan; pemisah baris `U+2028` dan karakter format (mis. bidi override `U+202E` yang membuat
+  `fdp.exe` tampak `exe.pdf`) lolos; dan nama berisi karakter kontrol membuat busboy melempar `Malformed part header`
+  yang jatuh ke **500** padahal itu kesalahan client. Kini `sanitizeOriginalName` (`src/shared/security/file-name.ts`)
+  membuang karakter kontrol/format/pemisah baris, hanya mengambil segmen terakhir path, dan memotong ke 255 code point
+  dengan ekstensi pendek dipertahankan; dipakai untuk nilai yang disimpan DAN log aktivitas. Error handler memetakan
+  `Malformed part header` ke 400. Key penyimpanan tidak terpengaruh (UUID + tipe tervalidasi, F-P1-14). Nama dengan
+  karakter non-ASCII masih bisa tersimpan sebagai mojibake karena multer membaca nama file sebagai latin1; itu masalah
+  terpisah dan belum diubah.
 - **Gate audit dependensi: GHSA-2756-j7rr-9464 (unzipper) ditinjau dan diterima** (A-01, Info untuk eksploit, tetapi
   `npm run audit:check` gagal di CI): advisory Zip Slip `unzipper <=0.12.3` muncul lewat `exceljs` 4.4.0. exceljs 4.4.0
   adalah rilis terbaru dan mengikat `unzipper ^0.10`, jadi upgrade bukan jalan keluar. Di exceljs, unzipper hanya di-require
