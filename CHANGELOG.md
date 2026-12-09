@@ -120,6 +120,11 @@ untuk rincian teknis dan batasannya, buka dokumen yang disebutkan di tiap baris.
   diubah. Daftar juga tampil sebagai `enum` di OpenAPI.
 
 ### Keamanan
+- **Upload: field teks multipart kini dibatasi** (F-P1-15, Low-Medium): multer hanya membatasi `fileSize`, sedangkan
+  jumlah dan ukuran field teks tidak dibatasi dan semuanya ditahan di memori. Satu request terautentikasi dengan 200 field
+  x 900KB (~176MB) sebelumnya diterima penuh (terbukti dengan multer sungguhan). Batas baru di `upload.middleware.ts`:
+  `files: 1`, `fields: 5`, `fieldSize: 4KB`, `parts: 6`, `headerPairs: 20`. Endpoint hanya membaca field `file`; klien
+  yang mengirim lebih dari 5 field teks atau field > 4KB sekarang mendapat 400.
 - **Upload: ekstensi key penyimpanan berasal dari tipe tervalidasi, bukan nama file client** (F-P1-14, Medium): key
   dibentuk `uploads/<uuid>` + `path.extname(originalname)`. File ber-magic PNG bernama `evil.html` tersimpan sebagai
   `.html`; provider lokal (`OBJECT_STORAGE_PROVIDER=local`, untuk development) menyajikan Content-Type dari ekstensi,

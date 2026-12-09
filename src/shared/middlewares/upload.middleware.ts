@@ -2,6 +2,8 @@ import multer from 'multer';
 import { BadRequestError } from '../utils/http-error';
 
 const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5MB
+const MAX_TEXT_FIELDS = 5;
+const MAX_TEXT_FIELD_BYTES = 4 * 1024; // 4KB per field teks
 
 /**
  * Tipe file yang diizinkan — gambar umum + PDF, sesuai batasan yang
@@ -33,6 +35,14 @@ export const upload = multer({
   storage,
   limits: {
     fileSize: MAX_FILE_SIZE_BYTES,
+    // F-P1-15 — SEBELUM ini hanya `fileSize` yang dibatasi; jumlah/ukuran FIELD teks tidak, dan multer menahan semuanya
+    // di memori (terbukti: satu request dengan 200 field x 900KB ~176MB diterima penuh). Endpoint ini hanya membaca
+    // field `file`, jadi field teks dibuat sempit: sedikit dan kecil, cukup untuk klien yang menyertakan metadata ringan.
+    files: 1,
+    fields: MAX_TEXT_FIELDS,
+    fieldSize: MAX_TEXT_FIELD_BYTES,
+    parts: MAX_TEXT_FIELDS + 1, // field teks + 1 file
+    headerPairs: 20,
   },
   fileFilter: (_req, file, callback) => {
     if (!ALLOWED_MIME_TYPES.has(file.mimetype)) {
