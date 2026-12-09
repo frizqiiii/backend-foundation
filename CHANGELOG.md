@@ -120,6 +120,11 @@ untuk rincian teknis dan batasannya, buka dokumen yang disebutkan di tiap baris.
   diubah. Daftar juga tampil sebagai `enum` di OpenAPI.
 
 ### Keamanan
+- **Provider lokal: header keamanan untuk file upload** (F-P1-17, Low, defense-in-depth): rute `/local-uploads`
+  (`OBJECT_STORAGE_PROVIDER=local`, hanya development) menyajikan file upload user lewat `express.static` tanpa header
+  khusus. Kini setiap file membawa `X-Content-Type-Options: nosniff` dan `Content-Security-Policy: default-src 'none';
+  sandbox`, dan semua yang bukan gambar (`jpg/png/gif/webp`) dipaksa `Content-Disposition: attachment`. Gambar tetap inline
+  supaya `<img>` berfungsi. Lapisan tambahan di atas F-P1-14 (ekstensi dari tipe tervalidasi); tidak ada perubahan di S3.
 - **Upload: nama file asli dibersihkan dan header multipart rusak dibalas 400** (F-P1-16, Low): `originalname` dari client
   disimpan, masuk deskripsi log aktivitas, dan dikembalikan apa adanya. Terbukti dengan multer sungguhan: nama sampai
   ~16KB diterima dan disimpan; pemisah baris `U+2028` dan karakter format (mis. bidi override `U+202E` yang membuat
