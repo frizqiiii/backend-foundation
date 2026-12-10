@@ -127,3 +127,59 @@ describe('Route pengelolaan tenant hanya untuk admin platform', () => {
     }
   );
 });
+
+/**
+ * F-P1-05 — `GET /auth/admin/audit/integrity` memverifikasi hash chain audit yang GLOBAL lintas tenant dengan memuat
+ * SELURUH baris `audit_logs` ke memori. Cukup `audit.read` (ADMIN) dulu berarti admin tenant mana pun bisa memicu beban
+ * itu berulang kali dan menerima id baris audit milik tenant lain, jadi endpoint ini hanya untuk admin platform.
+ */
+describe('F-P1-05 — GET /auth/admin/audit/integrity hanya untuk admin platform', () => {
+  const callIntegrity = (h: Harness, headers: Record<string, string> = {}): request.Test => {
+    let t = request(h.app)
+      .get('/api/v1/auth/admin/audit/integrity')
+      .set('Authorization', `Bearer ${h.token}`);
+    for (const [key, value] of Object.entries(headers)) {
+      t = t.set(key, value);
+    }
+    return t;
+  };
+
+  it('ADMIN terikat tenant ditolak 403 TANPA membaca tabel audit sama sekali (tanpa beban O(N))', async () => {
+    const h = buildHarness({ role: 'ADMIN', tenantId: 'tenant-default' });
+
+    const res = await callIntegrity(h);
+
+    expect(res.status).toBe(403);
+    expect(h.prismaMock.auditLog.findMany).not.toHaveBeenCalled();
+  });
+
+  it('ADMIN terikat tenant tetap ditolak 403 walau mengirim header X-Tenant-ID (tenant sendiri)', async () => {
+    const h = buildHarness({ role: 'ADMIN', tenantId: 'tenant-default' });
+    h.prismaMock.tenant.findFirst.mockResolvedValue({
+      id: 'tenant-default',
+      slug: 'default',
+      name: 'Default',
+      status: 'ACTIVE',
+      plan: 'PRO',
+      selfSignupEnabled: false,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      deletedAt: null,
+    } as never);
+
+    const res = await callIntegrity(h, { 'X-Tenant-ID': 'default' });
+
+    expect(res.status).toBe(403);
+    expect(h.prismaMock.auditLog.findMany).not.toHaveBeenCalled();
+  });
+
+  it('admin platform (ADMIN tanpa tenant) tetap bisa: 200 dan chain diverifikasi', async () => {
+    const h = buildHarness({ role: 'ADMIN', tenantId: null });
+    h.prismaMock.auditLog.findMany.mockResolvedValue([] as never);
+
+    const res = await callIntegrity(h);
+
+    expect(res.status).toBe(200);
+    expect(h.prismaMock.auditLog.findMany).toHaveBeenCalledTimes(1);
+  });
+});

@@ -14,15 +14,18 @@ jest.mock('../security/ssrf-guard', () => ({
   assertSafeOutboundUrl: (url: string) => mockAssertSafeOutboundUrl(url),
 }));
 
-describe('webhook-delivery.queue', () => {
-  const originalFetch = global.fetch;
+// F-P1-10: pengiriman kini lewat `pinnedPost` (transport node:http(s) yang mengunci alamat), bukan `fetch`. Seam mock
+// berpindah ke sini; asersi isi request (header, signature, body, urutan guard) tetap sama. Transport-nya sendiri
+// diuji dengan server HTTP sungguhan di `pinned-http.spec.ts`.
+const mockPinnedPost = jest.fn();
+jest.mock('../security/pinned-http', () => ({
+  pinnedPost: (url: string, init: unknown) => mockPinnedPost(url, init),
+}));
 
+describe('webhook-delivery.queue', () => {
   beforeEach(() => {
     mockAssertSafeOutboundUrl.mockReset().mockResolvedValue(undefined);
-  });
-
-  afterEach(() => {
-    global.fetch = originalFetch;
+    mockPinnedPost.mockReset();
   });
 
   describe('ketika Redis TIDAK dikonfigurasi (queueConnection null)', () => {
@@ -39,8 +42,7 @@ describe('webhook-delivery.queue', () => {
     });
 
     it('fallback ke eksekusi sinkron — memanggil fetch langsung dengan signature+timestamp+deliveryId yang benar (Finding #22)', async () => {
-      const mockFetch = jest.fn().mockResolvedValue({ ok: true });
-      global.fetch = mockFetch as never;
+      const mockFetch = mockPinnedPost.mockResolvedValue({ status: 200 });
 
       await enqueueWebhookDelivery({
         webhookEndpointId: 'wh-1',
@@ -65,7 +67,7 @@ describe('webhook-delivery.queue', () => {
     });
 
     it('melempar error kalau endpoint penerima mengembalikan status bukan 2xx (memicu retry BullMQ)', async () => {
-      global.fetch = jest.fn().mockResolvedValue({ ok: false, status: 500 }) as never;
+      mockPinnedPost.mockResolvedValue({ status: 500 });
 
       await expect(
         enqueueWebhookDelivery({
@@ -84,10 +86,10 @@ describe('webhook-delivery.queue', () => {
       mockAssertSafeOutboundUrl.mockImplementation(async () => {
         order.push('guard');
       });
-      global.fetch = jest.fn().mockImplementation(async () => {
+      mockPinnedPost.mockImplementation(async () => {
         order.push('fetch');
-        return { ok: true };
-      }) as never;
+        return { status: 200 };
+      });
 
       await enqueueWebhookDelivery({
         webhookEndpointId: 'wh-1',
@@ -106,8 +108,7 @@ describe('webhook-delivery.queue', () => {
       mockAssertSafeOutboundUrl.mockRejectedValue(
         new Error('URL menunjuk ke alamat IP yang tidak diizinkan')
       );
-      const mockFetch = jest.fn();
-      global.fetch = mockFetch as never;
+      const mockFetch = mockPinnedPost;
 
       await expect(
         enqueueWebhookDelivery({

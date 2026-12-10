@@ -89,7 +89,7 @@ perubahan kontrak yang breaking) — belum dipilih (keputusan 4 Des 2026: opsi A
   bisa menyetel cookie untuk domain induk tetap tidak bisa memalsukan nilai yang cocok dengan hash di Redis, tetapi bisa
   menimpa/menghapus cookie (gangguan login, bukan pengambilalihan).
 
-### S2. SSRF lewat `issuerUrl` — DIMITIGASI, sisa: DNS rebinding [dites-tiruan] — dinilai rendah (hanya admin platform)
+### S2. SSRF lewat `issuerUrl` — DIMITIGASI; DNS rebinding ditutup di F-P1-11 [dites-tiruan] — dinilai rendah (hanya admin platform)
 
 Masalah asli [dibaca]: `Issuer.discover(connection.issuerUrl)` melakukan permintaan dari server, dan `openid-client` lalu
 mengikuti `token_endpoint`, `jwks_uri`, dst. dari dokumen metadata. `ssrf-guard.ts` hanya dipakai untuk webhook, sedangkan
@@ -106,10 +106,15 @@ Mitigasi:
 - Pengecualian development: `SSO_ALLOW_PRIVATE_ISSUER=true` melewati semua pemeriksaan di atas supaya IdP di localhost bisa
   dipakai (mis. Keycloak lokal). Default `false`; di production `true` membuat aplikasi menolak start.
 
-Batas yang diketahui: guard me-resolve DNS sendiri, lalu klien HTTP `openid-client` me-resolve lagi, jadi DNS rebinding di
-antara keduanya tidak tertutup penuh. Menutupnya butuh koneksi yang dikunci ke IP hasil cek (mis.
-`custom.setHttpOptionsDefaults({ lookup })`); belum dikerjakan. Setiap login kini menambah hingga 4 lookup DNS. Pengujian
-memakai guard tiruan (perilaku guard sendiri diuji di `ssrf-guard.spec.ts`); belum diuji terhadap IdP sungguhan.
+DNS rebinding (ditutup di F-P1-11): guard me-resolve DNS sendiri, lalu klien HTTP `openid-client` me-resolve lagi, sehingga
+pemilik domain (TTL 0) bisa menjawab IP publik saat dicek dan `127.0.0.1`/`169.254.169.254` saat connect. Terbukti di
+sandbox (domain dipetakan ke loopback lewat `/etc/hosts`, resolver guard di-mock menjawab IP publik): `Issuer.discover`
+menyambung ke loopback. Kini `sso-http.ts` memasang `custom.setHttpOptionsDefaults({ lookup: pinnedLookup })` (lookup yang
+sama dengan pengiriman webhook, `shared/security/pinned-http.ts`): alamat yang divalidasi adalah alamat yang disambung
+socket, untuk discovery, JWKS, token endpoint, dan userinfo. Dilewati kalau `SSO_ALLOW_PRIVATE_ISSUER=true`. Pengecekan
+guard di atas tetap dipakai (penolakan lebih awal dan literal IP, yang tidak melewati `lookup`). Setiap login masih
+menambah hingga 4 lookup DNS. Dites dengan `openid-client` asli dan server HTTP lokal (`sso-http.spec.ts`); BELUM diuji
+terhadap IdP sungguhan (TLS/SNI dan DNS sungguhan).
 
 ### S3. Penautan otomatis ke akun lokal yang sudah ada — DIPERBAIKI [dijalankan] — dinilai sedang
 

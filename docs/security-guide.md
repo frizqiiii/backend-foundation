@@ -139,7 +139,22 @@ firewall, CORS, cron backup, SSL auto-renewal).
   DAN scope key itu sendiri.
 - Self-service penuh — `POST/GET /api-keys`, `DELETE /api-keys/:id`,
   semua beroperasi atas `req.user.id`, tidak ada endpoint admin untuk
-  mengelola API key user lain di fase ini.
+  mengelola API key user lain di fase ini. **F-P1-12:** endpoint ini
+  (dan `/auth/mfa/*`, `/auth/sessions*`, `/auth/login-history`,
+  `POST /users/me/erasure`) HANYA untuk sesi login (JWT):
+  `requireJwtAuth` menolak API key apa pun scope-nya dengan 403.
+  Sebelumnya hanya `authMiddleware` yang menjaganya, sehingga key
+  ber-scope sempit bisa mencetak key baru yang mewarisi seluruh
+  permission role pemilik. `PATCH /api-keys/:id/rate-limit-override`
+  tidak termasuk (sudah dijaga `requirePermission('api-key.manage')`).
+- **F-P1-13 — scope di rute sumber daya.** Produk (`POST /`, `PATCH /:id/upgrade`,
+  `DELETE /:id`), event (`PATCH|DELETE /:id`), webhook (`POST|GET|DELETE`) dan
+  upload (`GET|DELETE /:id`) dijaga `requireApiKeyScope(permission)`: key harus
+  membawa `product.create|update|delete`, `event.update|delete`,
+  `webhook.manage`, atau `upload.read|delete`. Sesi JWT tidak terpengaruh
+  (otorisasi kepemilikan tetap di Service). Key yang dibuat SEBELUM perbaikan ini
+  menyimpan scope lama dan tidak punya `product.delete`, `upload.read|delete`,
+  `webhook.manage`; buat key baru untuk klien yang membutuhkannya.
 
 ### Belum ditegakkan di Phase 12 ini (disengaja, lihat juga OWASP ASVS checklist)
 

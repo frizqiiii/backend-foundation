@@ -7,11 +7,12 @@ import { bullMQTelemetry } from '../observability/bullmq-telemetry';
 import { resilientCall } from '../reliability/resilient-call';
 import { WEBHOOK_DELIVERY_POLICY } from '../reliability/policies';
 import { assertSafeOutboundUrl } from '../security/ssrf-guard';
+import { encryptionService } from '../security/encryption.service';
+import { pinnedPost } from '../security/pinned-http';
 
-export interface WebhookDeliveryJobData {
+interface WebhookDeliveryJobBase {
   webhookEndpointId: string;
   url: string;
-  secret: string;
   eventType: string;
   payload: Record<string, unknown>;
   /**
@@ -31,6 +32,25 @@ export interface WebhookDeliveryJobData {
    */
   deliveryId: string;
 }
+
+/**
+ * F-P1-09 — secret HMAC endpoint TIDAK PERNAH disimpan sebagai plaintext di data job. Data job diserialisasi BullMQ ke
+ * Redis, bertahan di state `failed`, dan disalin ke dead-letter queue (terlihat di Bull Board). Job membawa CIPHERTEXT
+ * yang sama dengan di database (`WebhookEndpoint.secret`, AES-256-GCM); worker mendekripsinya saat pengiriman (rotasi
+ * `ENCRYPTION_KEY_PREVIOUS` tetap berlaku untuk job yang di-retry).
+ */
+export type WebhookDeliveryJobData = WebhookDeliveryJobBase &
+  (
+    | { encryptedSecret: string; secret?: never }
+    | {
+        /**
+         * @deprecated Job yang sudah antre di Redis sebelum F-P1-09 membawa secret plaintext. Hanya dibaca agar job itu
+         * tetap terkirim selama masa transisi; JANGAN dipakai saat enqueue. Hapus varian ini satu rilis setelah deploy.
+         */
+        secret: string;
+        encryptedSecret?: never;
+      }
+  );
 
 /**
  * Webhook Delivery Queue (Phase 15) — pola SAMA PERSIS dengan
@@ -97,7 +117,15 @@ export async function processWebhookDeliveryJob(data: WebhookDeliveryJobData): P
   // adanya lewat `data.deliveryId`) — lihat komentar lengkap pada
   // `deliveryId` di `WebhookDeliveryJobData` untuk alasannya.
   const timestamp = Math.floor(Date.now() / 1000);
-  const signature = signWebhookPayload(body, data.secret, timestamp);
+  // F-P1-09: dekripsi di SINI, per percobaan — plaintext hanya hidup di memori worker selama pengiriman.
+  const secret =
+    data.encryptedSecret !== undefined
+      ? encryptionService.decrypt(data.encryptedSecret)
+      : data.secret;
+  if (!secret) {
+    throw new Error('Webhook delivery gagal: job tidak membawa secret');
+  }
+  const signature = signWebhookPayload(body, secret, timestamp);
 
   // Key di-scope PER-HOST tujuan (bukan satu key global
   // `'webhook.delivery'`) — SENGAJA, supaya satu endpoint webhook
@@ -107,11 +135,13 @@ export async function processWebhookDeliveryJob(data: WebhookDeliveryJobData): P
   // sendiri-sendiri.
   const destinationHost = new URL(data.url).host;
 
+  // F-P1-10: transport `pinnedPost` (bukan `fetch`) — alamat yang divalidasi guard adalah alamat yang disambung socket,
+  // jadi DNS rebinding antara pengecekan dan koneksi tidak mungkin. Redirect tidak pernah diikuti (F-P1-06): status
+  // 3xx dikembalikan apa adanya dan ditolak di bawah.
   const response = await resilientCall(
     `webhook.delivery:${destinationHost}`,
     (signal) =>
-      fetch(data.url, {
-        method: 'POST',
+      pinnedPost(data.url, {
         headers: {
           'Content-Type': 'application/json',
           'X-Webhook-Signature': signature,
@@ -125,9 +155,21 @@ export async function processWebhookDeliveryJob(data: WebhookDeliveryJobData): P
     WEBHOOK_DELIVERY_POLICY
   );
 
-  if (!response.ok) {
+  if (response.status >= 300 && response.status < 400) {
     logger.warn(
-      { webhookEndpointId: data.webhookEndpointId, status: response.status, url: data.url },
+      { webhookEndpointId: data.webhookEndpointId, status: response.status, host: destinationHost },
+      'Webhook delivery ditolak — endpoint membalas redirect, yang sengaja tidak diikuti (SSRF)'
+    );
+    throw new Error(
+      `Webhook delivery gagal: endpoint membalas redirect (status ${response.status}), redirect tidak diikuti`
+    );
+  }
+
+  if (response.status < 200 || response.status >= 300) {
+    logger.warn(
+      // F-P1-08: hanya HOST, bukan `data.url` — path/query/userinfo URL webhook sering memuat kredensial
+      // (mis. `https://hooks.example.com/T0/B1/<token>`, `?token=...`) yang tidak boleh masuk log.
+      { webhookEndpointId: data.webhookEndpointId, status: response.status, host: destinationHost },
       'Webhook delivery gagal — akan di-retry otomatis oleh BullMQ (lihat defaultJobOptions)'
     );
     // Melempar error SENGAJA — inilah yang membuat BullMQ menganggap

@@ -13,8 +13,9 @@ import { assertSafeOutboundUrl } from '../../shared/security/ssrf-guard';
  * `SSO_ALLOW_PRIVATE_ISSUER=true` (hanya development; production menolak start) melewati semuanya agar IdP di
  * localhost bisa dipakai.
  *
- * Batas yang diketahui: guard me-resolve DNS sendiri, lalu klien HTTP `openid-client` me-resolve lagi, jadi DNS
- * rebinding di antara keduanya tidak tertutup penuh (menutupnya butuh koneksi yang dikunci ke IP hasil cek).
+ * Batas yang diketahui (ditutup F-P1-11): guard me-resolve DNS sendiri, lalu klien HTTP `openid-client` me-resolve lagi.
+ * Celah DNS rebinding di antaranya ditutup oleh `sso-http.ts`, yang mengunci koneksi `openid-client` ke alamat hasil
+ * validasi (`pinnedLookup`); guard ini tetap berguna untuk menolak lebih awal dan untuk literal IP.
  */
 const SERVER_FETCHED_ENDPOINTS = ['token_endpoint', 'jwks_uri', 'userinfo_endpoint'] as const;
 

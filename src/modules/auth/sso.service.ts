@@ -1,4 +1,5 @@
 import { Issuer, generators, type Client } from 'openid-client';
+import { configureSsoHttpClient } from './sso-http';
 import type { TenantRepository } from '../tenants/tenant.repository';
 import type { SsoConnectionRepository, SsoIdentityRepository } from './sso.repository';
 import type { UserRepository } from '../users/user.repository';
@@ -353,8 +354,10 @@ export class SsoService {
     const clientSecret = encryptionService.decrypt(connection.clientSecretEncrypted);
     // Temuan S2: `Issuer.discover` melakukan request dari server, lalu `openid-client` mengikuti
     // `token_endpoint`/`jwks_uri` dari dokumen metadata. Cek `issuerUrl` SEBELUM discover (DNS bisa berubah
-    // sejak konfigurasi disimpan) dan endpoint hasil discovery SESUDAHNYA. Batas yang diketahui: resolusi DNS
-    // oleh guard dan oleh klien HTTP terpisah, jadi DNS rebinding di antara keduanya tidak tertutup penuh.
+    // sejak konfigurasi disimpan) dan endpoint hasil discovery SESUDAHNYA. F-P1-11: koneksi `openid-client`
+    // dikunci ke alamat yang divalidasi (`configureSsoHttpClient`), jadi DNS rebinding di antara pengecekan
+    // dan koneksi tidak mungkin; pengecekan di bawah tetap menolak lebih awal dan menutup literal IP.
+    configureSsoHttpClient();
     await assertSafeSsoIssuerUrl(connection.issuerUrl);
     const issuer = await Issuer.discover(connection.issuerUrl);
     await assertSafeSsoMetadata(issuer.metadata);

@@ -16,7 +16,21 @@ export function mountLocalStorage(app: Application): void {
     return;
   }
 
-  app.use('/local-uploads', express.static(env.LOCAL_STORAGE_DIR));
+  app.use(
+    '/local-uploads',
+    express.static(env.LOCAL_STORAGE_DIR, {
+      // F-P1-17 — file ini berasal dari upload user: jangan pernah dieksekusi/dirender sebagai halaman. `nosniff` melarang
+      // browser menebak tipe lain; CSP `sandbox` mematikan script kalau file dibuka langsung; selain gambar (yang memang
+      // dipakai lewat <img>) dipaksa diunduh. Lapisan tambahan di atas F-P1-14 (ekstensi dari tipe tervalidasi).
+      setHeaders: (res, filePath) => {
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+        if (!/\.(jpe?g|png|gif|webp)$/i.test(filePath)) {
+          res.setHeader('Content-Disposition', 'attachment');
+        }
+      },
+    })
+  );
   logger.info(
     { dir: env.LOCAL_STORAGE_DIR },
     'Local storage provider aktif — file diserve dari /local-uploads (HANYA untuk development, lihat catatan di local-storage.provider.ts)'

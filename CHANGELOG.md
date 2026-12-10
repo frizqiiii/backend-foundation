@@ -77,6 +77,12 @@ untuk rincian teknis dan batasannya, buka dokumen yang disebutkan di tiap baris.
   `product.upgraded`, `product.deleted`, `event.created`, `event.updated`, dan `event.deleted`. Payload sama dengan
   response API (untuk event hapus hanya `{ id }`). Konstanta di `src/modules/webhooks/webhook.events.ts`.
 
+- **Dokumentasi direkonsiliasi dengan implementasi** (2026-12-09): `docs/owasp-asvs-checklist.md` butir 1.9 kini
+  menyebut RLS di 5 tabel (sebelumnya "BELUM row-level security"), menambah baris 4.4, 4.5 dan bagian V12 (upload dan
+  SSRF); `docs/tenant-migration-strategy.md` mendapat catatan pembaruan RLS; `PRODUCTION_ROADMAP.md` dan
+  `PRODUCTION_CHECKLIST.md` (legacy, semula hampir semua `[ ]`) disesuaikan; dokumen baru
+  `docs/p1-security-hardening-status.md` memuat status F-P1-01 sampai F-P1-18 dan catatan deploy.
+
 ### Diubah
 - **Mutation testing mingguan dibatasi 2 proses** (#110, `.github/workflows/mutation.yml`): `npx stryker run
   --concurrency 2`, `timeout-minutes: 150`. Run dengan 4 proses kehabisan memori (`avail` di bawah 1 GB lalu satu proses
@@ -120,6 +126,128 @@ untuk rincian teknis dan batasannya, buka dokumen yang disebutkan di tiap baris.
   diubah. Daftar juga tampil sebagai `enum` di OpenAPI.
 
 ### Keamanan
+- **Dependensi: unzipper dipaksa ke 0.12.4 lewat `overrides`** (CVE-2026-59972 / GHSA-2756-j7rr-9464, Zip Slip; gerbang
+  Trivy pada image menandainya HIGH). `exceljs` 4.4.0 mengikat `unzipper ^0.10.11`, jadi tidak bisa diperbaiki dengan
+  upgrade exceljs. Diuji di sandbox (BELUM di CI): exceljs 4.4.0 + unzipper 0.12.4 bisa `writeBuffer`, `xlsx.load`, dan
+  membaca stream; `npm audit` tidak lagi menandai unzipper. Entri allowlist A-01 untuk advisory ini dihapus karena sudah
+  tidak berlaku. Kode aplikasi tetap hanya menulis XLSX (dikunci `exceljs-write-only.spec.ts`). Wajib: `npm install`
+  untuk memperbarui `package-lock.json`.
+- **Upload: nama file non-ASCII tidak lagi menjadi mojibake** (F-P1-18, masalah ketepatan data, bukan keamanan): multer
+  membaca parameter header (nama file) sebagai latin1 secara default, jadi `café-日本語.png` tersimpan sebagai
+  `cafÃ©-æ¥æ¬èª.png` (terbukti dengan multer sungguhan; nama ASCII tidak terpengaruh). Kini `upload.middleware.ts` memakai
+  `defParamCharset: 'utf8'` (opsi native multer 2.x, tanpa dependensi baru; tipenya diperluas lokal karena belum ada di
+  `@types/multer`). Trade-off: klien lama yang mengirim nama file mentah berenkode latin1 (bukan UTF-8) akan terbaca
+  salah; browser modern, curl, dan HTTP client umum mengirim UTF-8. Nama yang sudah tersimpan sebagai mojibake TIDAK
+  diperbaiki otomatis.
+- **Provider lokal: header keamanan untuk file upload** (F-P1-17, Low, defense-in-depth): rute `/local-uploads`
+  (`OBJECT_STORAGE_PROVIDER=local`, hanya development) menyajikan file upload user lewat `express.static` tanpa header
+  khusus. Kini setiap file membawa `X-Content-Type-Options: nosniff` dan `Content-Security-Policy: default-src 'none';
+  sandbox`, dan semua yang bukan gambar (`jpg/png/gif/webp`) dipaksa `Content-Disposition: attachment`. Gambar tetap inline
+  supaya `<img>` berfungsi. Lapisan tambahan di atas F-P1-14 (ekstensi dari tipe tervalidasi); tidak ada perubahan di S3.
+- **Upload: nama file asli dibersihkan dan header multipart rusak dibalas 400** (F-P1-16, Low): `originalname` dari client
+  disimpan, masuk deskripsi log aktivitas, dan dikembalikan apa adanya. Terbukti dengan multer sungguhan: nama sampai
+  ~16KB diterima dan disimpan; pemisah baris `U+2028` dan karakter format (mis. bidi override `U+202E` yang membuat
+  `fdp.exe` tampak `exe.pdf`) lolos; dan nama berisi karakter kontrol membuat busboy melempar `Malformed part header`
+  yang jatuh ke **500** padahal itu kesalahan client. Kini `sanitizeOriginalName` (`src/shared/security/file-name.ts`)
+  membuang karakter kontrol/format/pemisah baris, hanya mengambil segmen terakhir path, dan memotong ke 255 code point
+  dengan ekstensi pendek dipertahankan; dipakai untuk nilai yang disimpan DAN log aktivitas. Error handler memetakan
+  `Malformed part header` ke 400. Key penyimpanan tidak terpengaruh (UUID + tipe tervalidasi, F-P1-14). Nama dengan
+  karakter non-ASCII masih bisa tersimpan sebagai mojibake karena multer membaca nama file sebagai latin1; itu masalah
+  terpisah dan belum diubah.
+- **Gate audit dependensi: GHSA-2756-j7rr-9464 (unzipper) ditinjau dan diterima** (A-01, Info untuk eksploit, tetapi
+  `npm run audit:check` gagal di CI): advisory Zip Slip `unzipper <=0.12.3` muncul lewat `exceljs` 4.4.0. exceljs 4.4.0
+  adalah rilis terbaru dan mengikat `unzipper ^0.10`, jadi upgrade bukan jalan keluar. Di exceljs, unzipper hanya di-require
+  oleh pembaca XLSX streaming (`lib/stream/xlsx/workbook-reader.js`, tanpa `Extract`/`Open`), dan aplikasi hanya MENULIS
+  XLSX (`src/shared/utils/export.ts`: `writeBuffer`). Dicatat di `scripts/npm-audit-allowlist.json` dengan alasan teknis
+  dan `reviewBy` 2027-03-01. Spec baru `exceljs-write-only.spec.ts` gagal kalau kode di `src/` mulai membaca XLSX, supaya
+  allowlist ditinjau ulang. Tidak ada perubahan perilaku aplikasi.
+- **Upload: field teks multipart kini dibatasi** (F-P1-15, Low-Medium): multer hanya membatasi `fileSize`, sedangkan
+  jumlah dan ukuran field teks tidak dibatasi dan semuanya ditahan di memori. Satu request terautentikasi dengan 200 field
+  x 900KB (~176MB) sebelumnya diterima penuh (terbukti dengan multer sungguhan). Batas baru di `upload.middleware.ts`:
+  `files: 1`, `fields: 5`, `fieldSize: 4KB`, `parts: 6`, `headerPairs: 20`. Endpoint hanya membaca field `file`; klien
+  yang mengirim lebih dari 5 field teks atau field > 4KB sekarang mendapat 400.
+- **Upload: ekstensi key penyimpanan berasal dari tipe tervalidasi, bukan nama file client** (F-P1-14, Medium): key
+  dibentuk `uploads/<uuid>` + `path.extname(originalname)`. File ber-magic PNG bernama `evil.html` tersimpan sebagai
+  `.html`; provider lokal (`OBJECT_STORAGE_PROVIDER=local`, untuk development) menyajikan Content-Type dari ekstensi,
+  sehingga file itu tampil sebagai `text/html` dan `<script>` di dalamnya dieksekusi browser pada origin aplikasi
+  (terbukti dengan service + provider lokal + `express.static` sungguhan). Kini ekstensi dipetakan dari mimetype yang
+  sudah lolos validasi magic bytes (`.jpg/.png/.gif/.webp/.pdf`); nama asli tetap disimpan hanya sebagai metadata. Untuk
+  S3 dampaknya lebih kecil (ContentType diset eksplisit), tapi key yang dikendalikan client tetap dihapus. File lama
+  yang sudah tersimpan dengan ekstensi bermasalah TIDAK diubah.
+- **Scope API key kini ditegakkan di rute produk, event, webhook dan upload** (F-P1-13, Medium): `POST /products`,
+  `PATCH /products/:id/upgrade`, `DELETE /products/:id`, `PATCH|DELETE /events/:id`, `POST|GET|DELETE /webhooks` dan
+  `GET|DELETE /upload/:id` hanya dijaga `authMiddleware`, sehingga key ber-scope sempit (mis. hanya `event.read`) bisa
+  menulis, menghapus, dan mendaftarkan webhook dengan hak penuh pemiliknya. Middleware baru `requireApiKeyScope(permission)`
+  hanya memeriksa scope key; sesi JWT tidak berubah (rute ini sengaja terbuka untuk semua role, jadi `requirePermission`
+  tidak dipakai agar USER tetap bisa membuat webhook). Permission baru: `product.delete`, `upload.read`, `upload.delete`,
+  `webhook.manage`. **Dampak pada key yang sudah ada:** scope disimpan eksplisit saat key dibuat, jadi key lama TIDAK punya
+  scope baru itu dan akan 403 di `DELETE /products/:id`, `GET|DELETE /upload/:id` dan seluruh `/webhooks`; buat key baru
+  (atau cabut-ulang) untuk klien yang memakainya. Key milik role USER tidak bisa memegang `product.create|update|delete`
+  (USER memang tidak punya permission itu); JWT USER tidak berubah.
+- **Rute kredensial dan akun kini hanya untuk sesi login (JWT), bukan API key** (F-P1-12, Medium): scope API key hanya
+  ditegakkan `requirePermission`, sedangkan `POST/GET/DELETE /api-keys`, `POST /auth/mfa/setup|confirm|disable`,
+  `GET/DELETE /auth/sessions`, `DELETE /auth/sessions/:id`, `GET /auth/login-history`, dan `POST /users/me/erasure` hanya
+  dijaga `authMiddleware`. Key ber-scope sempit (mis. hanya `event.read`) lolos ke rute itu dengan hak penuh pemiliknya:
+  `POST /api-keys` tanpa `scopes` mencetak key BARU dengan seluruh permission role pemilik (terbukti: 19 permission,
+  termasuk `user.manage`, `tenant.manage`, `sso.manage`, `api-key.manage`), dan key baru itu tidak ikut tercabut saat key
+  aslinya dicabut. `mfa/setup` dan `DELETE /auth/sessions` juga terbukti sampai ke efek. Middleware baru `requireJwtAuth`
+  menolak API key apa pun scope-nya dengan 403 (penolakan per jenis autentikasi, bukan per scope). Dampak: klien yang
+  memakai API key untuk mengelola key sendiri (mis. rotasi otomatis di CI) kini ditolak; gunakan sesi login. Belum
+  tercakup: rute sumber daya (produk, event, webhook, upload) yang juga tidak menegakkan scope key (F-P1-13, butuh
+  keputusan desain).
+- **SSO: koneksi `openid-client` dikunci ke alamat yang divalidasi (anti DNS rebinding)** (F-P1-11, Low): guard `issuerUrl`
+  (temuan S2) me-resolve DNS sendiri lalu `openid-client` me-resolve LAGI saat connect, jadi pemilik domain (TTL 0) bisa
+  menjawab IP publik saat dicek dan `127.0.0.1`/`169.254.169.254` saat connect. `sso-http.ts` memasang
+  `custom.setHttpOptionsDefaults({ lookup: pinnedLookup })` (lookup yang sama dengan webhook, F-P1-10) untuk discovery,
+  JWKS, token endpoint, dan userinfo. Tanpa dependensi baru; dilewati kalau `SSO_ALLOW_PRIVATE_ISSUER=true`. Dengan ini
+  semua request keluar yang URL-nya berasal dari input pengguna (webhook dan SSO issuer) terkunci ke alamat tervalidasi;
+  panggilan `fetch` lain menuju host tetap (GitHub, Stripe, Resend, FCM, Twilio) atau konfigurasi operator
+  (`MEILISEARCH_HOST`). Dampak: pengaturan default `openid-client` bersifat global di proses (hanya SSO yang memakainya).
+  Belum diuji terhadap IdP sungguhan (TLS/SNI dan DNS asli).
+- **Secret webhook tidak lagi disimpan sebagai plaintext di data job (Redis/dead-letter)** (F-P1-09, Low-Medium):
+  `WebhookService.trigger` mendekripsi secret HMAC endpoint lalu memasukkannya ke data job BullMQ. Data itu
+  diserialisasi ke Redis, bertahan di state `failed`, dan disalin utuh ke dead-letter queue oleh `webhook.worker.ts`
+  (terlihat di Bull Board): siapa pun yang bisa membaca Redis atau dashboard dapat memalsukan tanda tangan webhook ke
+  endpoint pelanggan. Kini job membawa CIPHERTEXT yang sama dengan di database (`encryptedSecret`, AES-256-GCM) dan
+  worker mendekripsinya saat pengiriman (rotasi `ENCRYPTION_KEY_PREVIOUS` tetap berlaku). Job lama yang masih antre
+  dengan `secret` plaintext tetap terkirim selama masa transisi (varian `@deprecated`, hapus satu rilis setelah
+  deploy), dan handler dead-letter membuang field `secret` dari salinannya. Dampak: bentuk data job berubah (field
+  `secret` -> `encryptedSecret`); job lama yang sudah ada di Redis/dead-letter tetap berisi secret plaintext sampai
+  dikuras/dihapus. Tindakan operasional disarankan: kuras (drain) antrean `webhook-delivery` dan hapus job lama di
+  `dead-letter`/`failed`; pelanggan yang secret-nya mungkin sudah terekspos dapat membuat endpoint baru.
+- **Webhook: koneksi dikunci ke alamat yang divalidasi (anti DNS rebinding)** (F-P1-10, Medium): guard me-resolve hostname lalu
+  memeriksa IP-nya, tetapi `fetch` me-resolve LAGI saat connect. Pemilik domain (TTL 0) bisa menjawab IP publik saat
+  pengecekan dan `127.0.0.1`/`169.254.169.254` saat connect, sehingga guard lolos dan request tetap menuju alamat
+  internal. Pengiriman webhook kini memakai `node:http(s)` dengan `lookup` kustom (`shared/security/pinned-http.ts`):
+  alamat yang divalidasi adalah alamat yang disambung socket; hostname asli tetap dipakai untuk SNI/sertifikat TLS.
+  Tanpa dependensi baru, tanpa keep-alive, redirect tetap tidak diikuti. Belum tercakup: SSO issuer (`sso.service.ts`)
+  dan integrasi lain yang memakai `fetch` masih punya jeda pengecekan-ke-koneksi. Dampak: pengiriman webhook tidak lagi
+  memakai `fetch` (test yang mengganti `global.fetch` harus memakai seam `pinnedPost`); URL dengan userinfo
+  (`user:pass@host`) tidak lagi diteruskan sebagai kredensial.
+- **Log pengiriman webhook tidak lagi memuat URL penuh** (F-P1-08, Low): saat penerima membalas non-2xx, worker mencatat
+  `url: data.url`. URL webhook sering membawa kredensial di path/query/userinfo (mis. `https://hooks.example.com/T0/B1/<token>`,
+  `?token=...`), sehingga token pelanggan masuk ke log aplikasi dan sistem log terpusat. Kini hanya `host` yang dicatat
+  (konsisten dengan label breaker per-host). Dampak: log tidak lagi menunjukkan path endpoint; `webhookEndpointId` tetap
+  ada untuk menelusuri endpoint-nya.
+- **SSRF guard: rentang CGNAT dan IPv6 pembungkus IPv4 kini ditolak** (F-P1-07, Low-Medium): guard hanya memblokir
+  rentang privat klasik, sehingga `100.64.0.0/10` (CGNAT, dipakai Tailscale dan jaringan internal sebagian cloud),
+  `192.0.0.0/24` dan `198.18.0.0/15` lolos. Untuk IPv6, parser lama hanya membaca grup pertama sehingga alamat yang
+  membungkus IPv4 (NAT64 `64:ff9b::/96`, 6to4 `2002::/16`, Teredo, IPv4-compatible `::a.b.c.d`) dan `fec0::/10`,
+  `ff00::/8` lolos. Kini alamat IPv6 diurai penuh; yang membungkus IPv4 ditolak atau dinilai dari IPv4-nya
+  (IPv4-mapped). Blok dokumentasi (TEST-NET, `2001:db8::/32`) sengaja tidak diblokir. Dampak: webhook/SSO ke alamat
+  di rentang tersebut kini ditolak; IPv6 NAT64/6to4 publik yang sah juga ditolak (konservatif).
+- **Pengiriman webhook tidak lagi mengikuti redirect** (F-P1-06, Medium): `assertSafeOutboundUrl` hanya memeriksa URL
+  awal, sedangkan `fetch` mengikuti `Location` secara default. Endpoint di host publik bisa membalas
+  `302 -> http://169.254.169.254/...` (atau alamat internal lain) dan server mengirim POST bertanda tangan ke sana tanpa
+  melewati guard (blind SSRF). Kini `redirect: 'manual'` dan balasan 3xx dianggap pengiriman gagal (di-retry BullMQ,
+  log hanya memuat host). Dampak: endpoint yang sah-sah saja mengandalkan redirect (mis. http -> https) harus
+  didaftarkan dengan URL akhirnya. Belum tercakup: DNS rebinding antara pengecekan guard dan koneksi.
+- **`GET /auth/admin/audit/integrity` hanya untuk admin platform** (F-P1-05, Low-Medium): endpoint ini memverifikasi
+  hash chain audit yang GLOBAL lintas tenant dengan memuat SELURUH baris audit ke memori lalu menghitung ulang hash satu
+  per satu, tetapi cukup `audit.read` (ADMIN), sehingga admin tenant mana pun bisa memicunya berulang kali (beban
+  memori/CPU server bersama) dan menerima id baris audit yang rusak milik tenant lain. Kini ditambah `requirePlatformAdmin`
+  (ADMIN tanpa tenant). Job harian `verify-audit-chain-integrity` tidak terpengaruh. Dampak: admin tenant yang memanggil
+  endpoint ini kini mendapat 403.
 - **Isolasi tenant pada `GET/DELETE /upload/:id`** (F-P1-04, Medium): `file_uploads` tidak punya kolom tenant dan tidak
   ber-RLS, sehingga `upload.moderate` (ADMIN) berlaku global: admin sebuah tenant bisa membaca metadata (URL objek, nama
   asli) dan MENGHAPUS objek S3 beserta barisnya milik user tenant lain dengan UUID file-nya. Kini jalur moderasi

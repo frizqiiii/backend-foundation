@@ -39,6 +39,8 @@ export const EN_MESSAGES: Readonly<Record<string, string>> = {
   'API key sudah dicabut': 'API key has been revoked',
   'API key sudah kedaluwarsa': 'API key has expired',
   'API key tidak ditemukan': 'API key not found',
+  'Endpoint ini hanya bisa diakses dengan login (JWT), bukan API key':
+    'This endpoint can only be accessed with a login session (JWT), not an API key',
   'API key tidak valid': 'Invalid API key',
   'expiresAt harus di masa depan': 'expiresAt must be in the future',
   'Daftar sesi berhasil diambil': 'Session list retrieved successfully',

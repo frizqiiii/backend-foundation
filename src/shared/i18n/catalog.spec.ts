@@ -65,6 +65,7 @@ const INTERNAL_FILE_FRAGMENTS = [
   '/scheduler/jobs/',
   '/integrations/',
   'webhook-delivery.queue.ts',
+  'pinned-http.ts',
   'health.controller.ts',
   'safe-enqueue.ts',
 ];

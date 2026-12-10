@@ -1,11 +1,11 @@
 import { randomUUID } from 'crypto';
-import path from 'path';
 import { objectStorageProvider } from '../../shared/integrations/storage';
 import type { UploadRepository } from './upload.repository';
 import type { RoleName } from '../../shared/types/role';
 import { ForbiddenError, NotFoundError, BadRequestError } from '../../shared/utils/http-error';
 import { hasPermission } from '../../shared/security/permissions';
-import { matchesFileSignature } from '../../shared/security/file-signature';
+import { extensionForMimetype, matchesFileSignature } from '../../shared/security/file-signature';
+import { sanitizeOriginalName } from '../../shared/security/file-name';
 
 export interface UploadedFileDto {
   id: string;
@@ -62,12 +62,6 @@ export class UploadService {
     },
     userId: string
   ): Promise<UploadedFileDto> {
-    // Nama file ASLI dari client TIDAK PERNAH dipakai langsung sebagai
-    // S3 key — mencegah path traversal (`../../etc/passwd`) maupun
-    // tabrakan nama antar-upload dari user berbeda. Hanya ekstensinya
-    // yang diambil dari nama asli, sisanya UUID acak.
-    const extension = path.extname(file.originalname);
-
     // Finding #18 (P1 Security Hardening) — SEBELUM ini, `mimetype`
     // hanya dicek terhadap allowlist di `upload.middleware.ts`
     // (`fileFilter`), TAPI nilai itu murni klaim dari client
@@ -81,7 +75,11 @@ export class UploadService {
       throw new BadRequestError(`Isi file tidak cocok dengan tipe yang diklaim (${file.mimetype})`);
     }
 
-    const key = `uploads/${randomUUID()}${extension}`;
+    // F-P1-14 — key = UUID acak + ekstensi dari TIPE YANG SUDAH DIVALIDASI (magic bytes di atas), BUKAN dari nama file
+    // client. Sebelumnya `path.extname(originalname)` dipakai apa adanya: file ber-magic PNG bernama `x.html` tersimpan
+    // sebagai `.html` dan, di provider lokal (yang menyajikan Content-Type dari ekstensi), tampil sebagai text/html
+    // sehingga `<script>` di dalamnya dieksekusi browser. Nama asli tetap disimpan HANYA sebagai metadata.
+    const key = `uploads/${randomUUID()}${extensionForMimetype(file.mimetype)}`;
 
     const { url } = await objectStorageProvider.upload({
       key,
@@ -92,7 +90,7 @@ export class UploadService {
     const record = await this.uploadRepository.create({
       key,
       url,
-      originalName: file.originalname,
+      originalName: sanitizeOriginalName(file.originalname),
       mimetype: file.mimetype,
       sizeBytes: file.buffer.length,
       userId,

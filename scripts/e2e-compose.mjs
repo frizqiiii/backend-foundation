@@ -100,14 +100,20 @@ try {
   check('R23  buat API key (JWT + header default)', created.status === 201 && !!raw, `http=${created.status}`);
   if (keyId) cleanup.push(() => api('DELETE', '/api-keys/' + keyId, { token: jwt, tenant: 'default' }));
   if (raw) {
-    const keyNoHeader = await api('GET', '/api-keys', { token: raw });
+    // F-P1-12: API key TIDAK boleh mengelola API key (/api-keys = sesi login saja).
+    // GET /products adalah rute PUBLIK (tanpa authMiddleware), jadi pengikatan tenant key (S1) tidak
+    // berjalan di sana. Pengecekan tenant memakai GET /upload/:id (terautentikasi, UUID acak -> 404 bila lolos).
+    const probeId = crypto.randomUUID();
+    const keyNoHeader = await api('GET', '/upload/' + probeId, { token: raw });
     check(
-      'R23  key tanpa header melihat key miliknya sendiri',
-      keyNoHeader.status === 200 && ids(keyNoHeader).includes(keyId),
-      `http=${keyNoHeader.status} items=${ids(keyNoHeader).length}`
+      'R23  key tanpa header lolos autentikasi di tenant miliknya (404, bukan 401/403)',
+      keyNoHeader.status === 404,
+      `http=${keyNoHeader.status}`
     );
-    const keyForeign = await api('GET', '/api-keys', { token: raw, tenant: 'acme' });
+    const keyForeign = await api('GET', '/upload/' + probeId, { token: raw, tenant: 'acme' });
     check('R23  key + header tenant LAIN -> 403', keyForeign.status === 403, `http=${keyForeign.status}`);
+    const keyOnKeys = await api('GET', '/api-keys', { token: raw });
+    check('F-P1-12  key tidak boleh membuka /api-keys -> 403', keyOnKeys.status === 403, `http=${keyOnKeys.status}`);
     const product = await api('POST', '/products', {
       token: raw,
       body: { title: 'e2e-compose-' + Date.now(), description: 'produk uji e2e compose', price: 1000, stock: 1 },

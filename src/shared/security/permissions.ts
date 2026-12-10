@@ -27,7 +27,13 @@ export type Permission =
   | 'product.update'
   // Padanan `event.moderate` untuk Product — lihat komentar di atas.
   | 'product.moderate'
+  | 'product.delete'
   | 'upload.create'
+  // F-P1-13 — scope API key untuk membaca/menghapus file upload sendiri (rute dijaga `requireApiKeyScope`).
+  | 'upload.read'
+  | 'upload.delete'
+  // F-P1-13 — scope API key untuk mendaftarkan/melihat/mencabut webhook.
+  | 'webhook.manage'
   // Kapabilitas "akses/hapus file upload MILIK ORANG LAIN" — pola
   // yang sama persis seperti `event.moderate`/`product.moderate`
   // (Phase 4 upgrade, upload flow: access & delete).
@@ -103,7 +109,14 @@ export type Permission =
  * skema tanpa manfaat langsung.
  */
 const ROLE_PERMISSIONS: Record<RoleName, readonly Permission[]> = {
-  USER: ['event.read', 'product.read', 'upload.create'],
+  USER: [
+    'event.read',
+    'product.read',
+    'upload.create',
+    'upload.read',
+    'upload.delete',
+    'webhook.manage',
+  ],
   ORGANIZER: [
     'event.read',
     'event.create',
@@ -112,7 +125,11 @@ const ROLE_PERMISSIONS: Record<RoleName, readonly Permission[]> = {
     'product.read',
     'product.create',
     'product.update',
+    'product.delete',
     'upload.create',
+    'upload.read',
+    'upload.delete',
+    'webhook.manage',
   ],
   ADMIN: [
     'event.read',
@@ -124,8 +141,12 @@ const ROLE_PERMISSIONS: Record<RoleName, readonly Permission[]> = {
     'product.create',
     'product.update',
     'product.moderate',
+    'product.delete',
     'upload.create',
+    'upload.read',
+    'upload.delete',
     'upload.moderate',
+    'webhook.manage',
     'user.read',
     'user.manage',
     'audit.read',

@@ -117,18 +117,19 @@ describe('Integration: i18n pesan respons API (item 2.13)', () => {
 
   describe('respons sukses (sendSuccess)', () => {
     it('Indonesia (default) dan Inggris untuk endpoint yang sama, data tidak berubah', async () => {
+      // `GET /users/me`: bisa dijangkau API key. Sebelum F-P1-12 memakai `GET /api-keys`, yang kini khusus sesi login (JWT).
       const idRes = await request(app)
-        .get('/api/v1/api-keys')
+        .get('/api/v1/users/me')
         .set('Authorization', `Bearer ${VALID_KEY}`);
       const enRes = await request(app)
-        .get('/api/v1/api-keys')
+        .get('/api/v1/users/me')
         .set('Authorization', `Bearer ${VALID_KEY}`)
         .set('Accept-Language', 'en');
 
       expect(idRes.status).toBe(200);
-      expect(idRes.body.message).toBe('Daftar API key berhasil diambil');
+      expect(idRes.body.message).toBe('Profil berhasil diambil');
       expect(enRes.status).toBe(200);
-      expect(enRes.body.message).toBe('API key list retrieved successfully');
+      expect(enRes.body.message).toBe('Profile retrieved successfully');
       expect(enRes.body.data).toEqual(idRes.body.data);
     });
   });

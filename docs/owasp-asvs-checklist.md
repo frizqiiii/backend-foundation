@@ -15,7 +15,7 @@ Legenda: ✅ ada & aktif · ⚠️ sebagian/perlu perhatian · ❌ belum ada
 | 1.1 | Dokumentasi arsitektur | ✅ | `docs/architecture.md`, `docs/erd.md`, `docs/sequence-diagrams.md` |
 | 1.2 | Autentikasi terpusat, satu implementasi | ✅ | Seluruh penerbitan token lewat `AuthService.issueTokensForUser` (termasuk OAuth & MFA — lihat komentar di method itu) |
 | 1.4 | Kontrol akses terpusat | ✅ | `shared/security/permissions.ts` — Role → Permission, bukan `role === 'ADMIN'` tersebar |
-| 1.9 | Isolasi multi-tenant | ⚠️ | Discriminator column (Phase 11), BELUM row-level security di database — lihat `docs/tenant-migration-strategy.md` |
+| 1.9 | Isolasi multi-tenant | ⚠️ | Discriminator column (Phase 11) **plus** Row-Level Security PostgreSQL (`ENABLE` + `FORCE ROW LEVEL SECURITY`, policy `tenant_isolation`) pada 5 tabel: `products`, `events`, `api_keys`, `webhook_endpoints`, `export_jobs` (migrasi `20260913120000_enable_rls_multi_tenancy`). `users` dan `file_uploads` TIDAK punya RLS; isolasinya dijaga guard aplikasi (`user-scope.middleware`, `upload-scope.middleware`, F-P1-03/F-P1-04). Kebenaran RLS di database nyata hanya dibuktikan oleh `npm run test:rls` (butuh Postgres) |
 
 ## V2 — Authentication
 
@@ -46,6 +46,8 @@ Legenda: ✅ ada & aktif · ⚠️ sebagian/perlu perhatian · ❌ belum ada
 | 4.1 | Deny by default | ✅ | `authMiddleware` di seluruh rute terproteksi |
 | 4.2 | Object-level authorization (bukan cuma function-level) | ✅ | Ownership check per-resource di Service layer (mis. `EventService`, `AuthService.revokeSession`) |
 | 4.3 | Admin function terpisah & diaudit | ✅ | `AuditLog`, permission `*.manage`/`*.moderate` terpisah dari permission dasar |
+| 4.4 | Scope API key ditegakkan, bukan hanya diperiksa saat dibuat | ✅ | `requirePermission` (rute ber-permission), `requireApiKeyScope` (produk/event/webhook/upload, F-P1-13), `requireJwtAuth` (rute kredensial dan akun hanya untuk sesi login, F-P1-12) |
+| 4.5 | Fungsi admin lintas-tenant dibatasi ke platform admin / tenant yang sama | ✅ | `user-scope.middleware`, `upload-scope.middleware`, `requirePlatformAdmin` pada verifikasi integritas audit (F-P1-03/04/05) |
 
 ## V6 — Stored Cryptography
 
@@ -60,7 +62,7 @@ Legenda: ✅ ada & aktif · ⚠️ sebagian/perlu perhatian · ❌ belum ada
 
 | # | Kontrol | Status | Catatan |
 |---|---|---|---|
-| 7.1 | Error message tidak membocorkan stack trace ke client | ✅ | Global error handler, lihat `app.ts` |
+| 7.1 | Error message tidak membocorkan stack trace/detail ke client | ✅ | Global error handler; respons 500 generik di SEMUA environment (F-P1-01), `X-Correlation-ID` dari klien divalidasi (F-P1-02) |
 | 7.2 | Security event logging (login gagal, dst) | ✅ | `AuditLog` — login/logout, gagal login, MFA gagal (`AuthService.verifyMfaLogin`) |
 | 7.4 | Log TIDAK menyimpan credential/secret mentah | ✅ | Pino redaction untuk field sensitif (lihat `shared/config/logger.ts`) — `rawKey`/`mfaSecret` tidak pernah dilog |
 
@@ -81,7 +83,16 @@ Legenda: ✅ ada & aktif · ⚠️ sebagian/perlu perhatian · ❌ belum ada
 
 | # | Kontrol | Status | Catatan |
 |---|---|---|---|
-| 10.3 | Dependency scanning | ✅ | `npm audit`, Trivy, GitHub Dependency Review (Phase 13, lihat `security-guide.md`) |
+| 10.3 | Dependency scanning | ✅ | `npm audit` (gate `npm run audit:check` dengan allowlist beralasan + `reviewBy`, `scripts/npm-audit-allowlist.json`), Trivy, GitHub Dependency Review (Phase 13, lihat `security-guide.md`) |
+
+## V12 — Files and Resources
+
+| # | Kontrol | Status | Catatan |
+|---|---|---|---|
+| 12.1 | Upload dibatasi ukuran, jumlah, dan tipe | ✅ | `upload.middleware.ts`: 5MB, `files: 1`, `fields: 5`, `fieldSize: 4KB` (F-P1-15); allowlist MIME + verifikasi magic bytes (`file-signature.ts`) |
+| 12.2 | File upload tidak disimpan dengan nama/ekstensi buatan client | ✅ | Key = UUID + ekstensi dari tipe tervalidasi (F-P1-14); nama asli dibersihkan dan hanya metadata (F-P1-16); dibaca sebagai UTF-8 (F-P1-18) |
+| 12.5 | File upload yang disajikan tidak bisa dieksekusi di origin aplikasi | ✅ | Provider lokal (dev): `nosniff`, CSP `sandbox`, non-gambar `attachment` (F-P1-17); S3: ContentType eksplisit |
+| 12.6 | SSRF protection untuk URL dari user | ✅ | `ssrf-guard.ts` (rentang privat/CGNAT/IPv6 pembungkus IPv4), `pinned-http.ts` (koneksi dikunci ke alamat tervalidasi, anti DNS rebinding) dipakai webhook (F-P1-06/07/08/10) dan SSO issuer (F-P1-11); webhook tidak mengikuti redirect |
 
 ## V13 — API and Web Service
 
@@ -95,10 +106,11 @@ Legenda: ✅ ada & aktif · ⚠️ sebagian/perlu perhatian · ❌ belum ada
 
 ## Ringkasan gap yang diketahui (prioritas untuk fase berikutnya)
 
-1. Row-Level Security PostgreSQL untuk isolasi tenant (V1.9).
+1. Row-Level Security untuk `users` dan `file_uploads` (V1.9): RLS sudah ada di 5 tabel lain; kedua tabel ini sengaja dijaga guard aplikasi karena `email` unik global dan jalur login/refresh tidak membawa tenant context.
 2. Rate limit granular khusus percobaan kode MFA/recovery (V13.2).
 3. Job re-encryption otomatis setelah rotasi `ENCRYPTION_KEY` (V6.3).
 4. Auto-revoke API key saat pemiliknya di-soft-delete (V2.10).
+5. Verifikasi rantai audit global bersifat O(N) (V7.2), kini hanya untuk platform admin (F-P1-05).
 
 Detail teknis masing-masing gap ada di `docs/tenant-migration-strategy.md`
 dan `docs/security-guide.md` §"Phase 12".

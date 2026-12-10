@@ -83,7 +83,11 @@ bagian "Fase lanjutan").
   hanya karena request login kebetulan tidak membawa header tenant.
   Keputusan "apakah email harus unik per-tenant" ditunda ke fase
   berikutnya karena berdampak langsung ke alur `AuthService`.
-- **Row-Level Security (RLS) di level PostgreSQL belum diaktifkan.**
+- **PEMBARUAN (migrasi `20260913120000_enable_rls_multi_tenancy`): RLS Postgres kini aktif untuk `products`, `events`,
+  `api_keys`, `webhook_endpoints` dan `export_jobs`** (`ENABLE` + `FORCE ROW LEVEL SECURITY`, policy `tenant_isolation`,
+  fail-closed tanpa tenant context). `users` dan `file_uploads` belum punya RLS. Paragraf di bawah adalah catatan
+  historis Phase 11 dan tidak lagi menggambarkan 5 tabel tersebut.
+- **(Historis, Phase 11) Row-Level Security (RLS) di level PostgreSQL belum diaktifkan.**
   Isolasi saat ini sepenuhnya bergantung pada disiplin kode
   (Repository selalu menyertakan filter `tenant_id`). Ini titik
   paling rawan dari pola "discriminator column" — satu Repository baru
@@ -111,8 +115,8 @@ bagian "Fase lanjutan").
    lewat flag konfigurasi per environment), lalu akhirnya `NOT NULL`
    di skema setelah dipastikan tidak ada jalur tulis yang masih
    mengirim `null`.
-3. Evaluasi row-level security PostgreSQL sebagai lapisan isolasi
-   kedua.
+3. ~~Evaluasi row-level security PostgreSQL sebagai lapisan isolasi
+   kedua.~~ Selesai untuk 5 tabel (lihat pembaruan di atas); `users`/`file_uploads` masih terbuka.
 4. Keputusan `email` unik global vs per-tenant.
 5. Endpoint admin lengkap untuk lifecycle tenant (suspend/reaktivasi/
    hapus) + audit log untuk aksi tersebut (bisa memanfaatkan
