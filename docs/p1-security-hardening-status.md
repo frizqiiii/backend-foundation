@@ -25,7 +25,7 @@ verifikasinya (lihat "Yang belum terbukti").
 | F-P1-13 | Medium | Scope API key ditegakkan di rute produk, event, webhook, upload |
 | F-P1-14 | Medium | Ekstensi key upload dari tipe tervalidasi, bukan nama file client |
 | F-P1-15 | Low-Medium | Batas field teks dan jumlah file multipart |
-| A-01 | Info | Gate `audit:check`: advisory `GHSA-2756-j7rr-9464` (unzipper via exceljs) ditinjau dan diterima beralasan |
+| A-01 | Info | Gate `audit:check`: advisory `GHSA-2756-j7rr-9464` (unzipper via exceljs) ditinjau dan diterima beralasan; kemudian digantikan override `unzipper` 0.12.4 (gerbang Trivy menolak penerimaan ini), entri allowlist dihapus |
 | F-P1-16 | Low | Nama file asli dibersihkan; header multipart rusak dibalas 400 (bukan 500) |
 | F-P1-17 | Low | Header keamanan untuk file dari provider lokal (dev) |
 | F-P1-18 | Data correctness | Nama file non-ASCII dibaca sebagai UTF-8 (bukan latin1/mojibake); BUKAN temuan keamanan |

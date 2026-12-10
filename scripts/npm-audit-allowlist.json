@@ -6,13 +6,5 @@
     "reason": "Aplikasi memakai zod 3.25.76 (dependency langsung `^3.23.8`, semua skema validasi request ada di src/*/*.dto.ts); rentang rentan `<4.6.6` dan satu-satunya perbaikan upstream adalah zod 4.6.7, yaitu lompatan versi mayor dengan perubahan API sehingga tidak bisa dipasang tanpa migrasi seluruh skema (di luar lingkup PR dependensi). Dampak di sini dibatasi oleh batas ukuran body: `app.use(express.json())` (src/app.ts, tanpa opsi) memakai batas bawaan Express 100 KB, dan tidak ada route lain yang menaikkannya. Probe terukur 27 Okt 2026 di mesin pengembang: body 100 KB berisi 50.000 elemen array membuat zod 3.25.76 mengumpulkan satu issue per elemen yang gagal, memakai ~14,5 MB heap dan 69 ms, jauh dari kehabisan memori. Array yang dulu tak terbatas jumlah elemennya di skema request, yaitu `scopes` di `createApiKeySchema` (src/modules/api-keys/api-key.dto.ts) dan `eventTypes` di src/modules/webhooks/webhook.dto.ts, kini dibatasi `.max()` yang dipasang lewat `.pipe()` (PR #86): array yang terlalu besar ditolak dengan satu issue sebelum tiap elemen divalidasi, sehingga akumulasi satu issue per elemen (inti advisory ini) tidak terjadi pada kedua array itu. Route-nya butuh autentikasi dan kena rate limit. Tinjau ulang kalau batas body dinaikkan, ada route unggah/body besar yang divalidasi zod, ada skema array baru tanpa `.max()`, atau aplikasi bermigrasi ke zod 4.",
     "reviewBy": "2027-02-01",
     "addedAt": "2026-11-11"
-  },
-  {
-    "id": "GHSA-2756-j7rr-9464",
-    "package": "unzipper",
-    "title": "unzipper: Zip Slip Arbitrary File Write via Sibling-Prefix Path Validation Bypass",
-    "reason": "unzipper hanya masuk lewat `exceljs` 4.4.0 (dependency langsung, `^4.4.0`; versi 4.4.0 adalah rilis terbaru dan mengikat `unzipper ^0.10.11`, jadi rentang rentan `<=0.12.3` tidak bisa diperbaiki lewat upgrade exceljs; memaksa unzipper 0.12 lewat `overrides` berisiko mematahkan exceljs dan tidak dicoba tanpa bukti). Advisory ini menyangkut penulisan file ke disk saat mengekstrak arsip. Di exceljs, unzipper hanya di-require oleh `lib/stream/xlsx/workbook-reader.js` (pembaca XLSX streaming), dan tidak ada pemakaian `Extract`/`Open` di exceljs. Aplikasi ini TIDAK PERNAH membaca XLSX: satu-satunya pemakaian exceljs adalah `src/shared/utils/export.ts`, yang hanya membuat `new ExcelJS.Workbook()` lalu `workbook.xlsx.writeBuffer()` (menulis). Tidak ada route yang menerima/membaca arsip dari user. Dikunci oleh `src/shared/utils/exceljs-write-only.spec.ts`: tes gagal kalau ada kode di src/ yang memakai exceljs untuk membaca/streaming. Tinjau ulang kalau aplikasi mulai membaca XLSX (impor), exceljs merilis versi yang memperbarui unzipper, atau exceljs diganti.",
-    "reviewBy": "2027-03-01",
-    "addedAt": "2026-12-09"
   }
 ]

@@ -126,6 +126,12 @@ untuk rincian teknis dan batasannya, buka dokumen yang disebutkan di tiap baris.
   diubah. Daftar juga tampil sebagai `enum` di OpenAPI.
 
 ### Keamanan
+- **Dependensi: unzipper dipaksa ke 0.12.4 lewat `overrides`** (CVE-2026-59972 / GHSA-2756-j7rr-9464, Zip Slip; gerbang
+  Trivy pada image menandainya HIGH). `exceljs` 4.4.0 mengikat `unzipper ^0.10.11`, jadi tidak bisa diperbaiki dengan
+  upgrade exceljs. Diuji di sandbox (BELUM di CI): exceljs 4.4.0 + unzipper 0.12.4 bisa `writeBuffer`, `xlsx.load`, dan
+  membaca stream; `npm audit` tidak lagi menandai unzipper. Entri allowlist A-01 untuk advisory ini dihapus karena sudah
+  tidak berlaku. Kode aplikasi tetap hanya menulis XLSX (dikunci `exceljs-write-only.spec.ts`). Wajib: `npm install`
+  untuk memperbarui `package-lock.json`.
 - **Upload: nama file non-ASCII tidak lagi menjadi mojibake** (F-P1-18, masalah ketepatan data, bukan keamanan): multer
   membaca parameter header (nama file) sebagai latin1 secara default, jadi `café-日本語.png` tersimpan sebagai
   `cafÃ©-æ¥æ¬èª.png` (terbukti dengan multer sungguhan; nama ASCII tidak terpengaruh). Kini `upload.middleware.ts` memakai
